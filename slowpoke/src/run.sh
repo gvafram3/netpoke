@@ -60,6 +60,20 @@ check_connectivity() {
     return $?
 }
 
+release_stale_plugs() {
+    # NetPoke installs a plug qdisc on every pod at startup for egress hold.
+    # The plug starts closed and is only opened by poker during a pause window.
+    # Before connectivity checks, release any plug so heartbeats can flow.
+    if [[ "${SLOWPOKE_NETPOKE:-}" != "1" ]]; then return; fi
+    echo "[run.sh] NetPoke: releasing stale plug qdiscs on all pods"
+    for pod in $(kubectl get pods --no-headers | awk '{print $1}'); do
+        if kubectl exec "$pod" -- tc qdisc show dev eth0 2>/dev/null | grep -q 'plug'; then
+            kubectl exec "$pod" -- tc qdisc del dev eth0 root 2>/dev/null && \
+                echo "[run.sh] released plug on $pod" || true
+        fi
+    done
+}
+
 check_connectivity_all(){
     echo "[run.sh] Checking heartbeat for all services"
     # if "grpc" in request, ignore
@@ -337,6 +351,7 @@ if [[ "${FORCE_REDEPLOY:-0}" == "1" ]] || ! pods_healthy; then
     done
     echo "[run.sh] All pods are running"
 
+    release_stale_plugs
     check_connectivity_all
 
     if [[ $benchmark != "synthetic" ]]; then
@@ -344,6 +359,7 @@ if [[ "${FORCE_REDEPLOY:-0}" == "1" ]] || ! pods_healthy; then
     fi
 else
     echo "[run.sh] Pods already healthy, skipping redeploy and populate"
+    release_stale_plugs
     check_connectivity_all
 fi
 
