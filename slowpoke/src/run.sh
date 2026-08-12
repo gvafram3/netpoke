@@ -237,9 +237,15 @@ run_test() {
     fi
     # Need enough wrk time for every thread to hit fix_req_n.lua's per-thread counter.
     # Old cap at 200s caused L2 io_gap runs (100k req @ ~500 req/s) to end early → Lua panic → status 1.
-    duration=$(awk -v r="$TOTAL_REQ" -v s="$speed" 'BEGIN{d=int(1.5*r/s); if(d<120)d=120; if(d>600)d=600; print d}')
+    # NetPoke runs can use shorter minimum duration — poker collects samples faster with egress hold.
+    local min_duration=120
+    if [[ "${SLOWPOKE_NETPOKE:-}" == "1" ]]; then
+        min_duration=30
+    fi
+    duration=$(awk -v r="$TOTAL_REQ" -v s="$speed" -v min="$min_duration" \
+        'BEGIN{d=int(1.5*r/s); if(d<min)d=min; if(d>600)d=600; print d}')
     duration=${duration:-120}
-    echo "[run.sh] Speed is $speed, duration is $duration"
+    echo "[run.sh] Speed is $speed, duration is $duration (min=$min_duration)"
 
     echo "[run.sh] Fix the request number."
     # For very low throughput (injected runs), ensure conn >= thread so every
