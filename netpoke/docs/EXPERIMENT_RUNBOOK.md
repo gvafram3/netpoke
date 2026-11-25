@@ -201,10 +201,43 @@ SSH on `netpoke-control`. This gives two independent terminals to the same machi
 **SSH 2 — progress monitor (leave running for the entire session):**
 
 ```bash
-export REP=rep2
-export RESULTS_DIR=~/slowpoke/evaluation/results/$REP
-cd ~/slowpoke/evaluation
-./watch_progress.sh --append
+aframviscagyebi@netpoke-control:~/slowpoke/evaluation$ kubectl exec $(kubectl get pod | grep ubuntu-client | cut -f1 -d' ') -- cat /wrk/fix_req_n.lua
+
+local socket = require('socket')
+
+local counter = 1
+local threads = {}
+
+function setup(thread)
+   table.insert(threads, thread)
+   thread:set("x", -1)
+end
+
+function init(args)
+   x = socket.gettime()
+   wrk.thread:set("x", x)
+end
+
+function response()
+   if counter >= 100 then
+      wrk.thread:stop()
+      local x = wrk.thread:get("x")
+      y = socket.gettime() - x
+      wrk.thread:set("y", y)
+   end
+   counter = counter + 1
+end
+
+function done(summary, latency, requests)
+   io.write("------------------------------\n")
+   for i, thread in ipairs(threads) do
+      local y = thread:get("y")
+      if y ~= nil then
+         print(string.format("stop time: %f", y))
+      end
+   end
+end
+aframviscagyebi@netpoke-control:~/slowpoke/evaluation$ 
 ```
 
 SSH 2 updates every 15s. Normal to see the same line repeat many times.
