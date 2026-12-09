@@ -3,13 +3,28 @@
 #   run_series.sh REPS label:yamls-dir [label:yamls-dir ...]
 #   run_series.sh 3 phase1_nolock:yamls-orig
 #   run_series.sh 3 phase5_hold:yamls-hold phase5_freeze:yamls-freeze
+# Optional per-arm bottleneck:  label:yamls-dir:CAP_MBIT[:QUEUE]   (QUEUE words joined by _ ; default fq_codel = the deep queue)
+#   run_series.sh 5 net_deep_hold:yamls-hold:230 net_deep_freeze:yamls-freeze:230 net_shallow_hold:yamls-hold:230:pfifo_limit_20
+# The cap is (re)applied before EVERY run of that arm and removed after it, so deep and shallow arms interleave in one session and each
+# arm's own ground truth is measured through the same cap and queue as its slowdown run. burst is the frozen NETCAP_BURST (default 64000).
+# The tc counters (drops, backlog) of each run are saved next to the log as ~/results/<label>_rep<N>.tc.txt.
 # Start it inside screen on the control node; watch it from the other window with ./cluster/watch.sh
 REPS="${1:?repetitions}"; shift; [ $# -ge 1 ] || { echo "give at least one label:yamls-dir"; exit 1; }
-START=$(date +%s)
+START=$(date +%s); mkdir -p "$HOME/results"
 for rep in $(seq 1 "$REPS"); do
-  for spec in "$@"; do
-    label="${spec%%:*}"; y="${spec#*:}"
+  # arm order is shuffled afresh for every repetition (analysis plan: randomised order); the order used is printed and kept in the console log
+  ORDER=$(printf '%s\n' "$@" | shuf); echo "[series] rep$rep order: $(echo $ORDER)"
+  for spec in $ORDER; do
+    IFS=: read -r label y cap queue <<< "$spec"; queue="${queue//_/ }"
+    if [ -n "$cap" ]; then
+      NETCAP_BURST="${NETCAP_BURST:-64000}" "$HOME/kit/control/ctl_netcap.sh" "$cap" $queue > "$HOME/results/${label}_rep${rep}.cap.txt" 2>&1 \
+        || { echo "[series] $label rep$rep: cap NOT applied -> stopping. See ~/results/${label}_rep${rep}.cap.txt"; exit 1; }
+      cat "$HOME/results/${label}_rep${rep}.cap.txt" | head -1
+    else
+      "$HOME/kit/control/ctl_netcap.sh" off > /dev/null 2>&1   # uncapped arm: make sure no cap is left from a previous arm
+    fi
     "$HOME/kit/control/run_arm.sh" "$label" "$y" "$rep" || true
+    if [ -n "$cap" ]; then "$HOME/kit/control/ctl_netcap.sh" show > "$HOME/results/${label}_rep${rep}.tc.txt" 2>&1; "$HOME/kit/control/ctl_netcap.sh" off > /dev/null 2>&1; fi
     if ! grep -q "Error percentage" "$HOME/results/${label}_rep${rep}.log" 2>/dev/null; then
       echo "[series] $label rep$rep did NOT finish -> stopping so no time is wasted. Read the end of ~/results/${label}_rep${rep}.log"; exit 1; fi
     if grep -q "Pods already healthy" "$HOME/results/${label}_rep${rep}.log"; then
