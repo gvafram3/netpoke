@@ -1,3 +1,4 @@
+import os
 #!/usr/bin/env python3
 
 import random
@@ -172,9 +173,10 @@ def get_baseline_service_processing_time(benchmark, request, target, random_seed
         p_t[target] = 1000
         return p_t
     elif benchmark == "mutex":
+        scale = float(os.environ.get("SLOWPOKE_MUTEX_SCALE", "1"))   # 1 = the paper's numbers (800 us / 350 us)
         p_t = {
-            "service1": 800,
-            "service2": 350,
+            "service1": int(800 * scale),
+            "service2": int(350 * scale),
         }
         return p_t
     else :

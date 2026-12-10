@@ -3,7 +3,7 @@
 #   run_series.sh REPS label:yamls-dir [label:yamls-dir ...]
 #   run_series.sh 3 phase1_nolock:yamls-orig
 #   run_series.sh 3 phase5_hold:yamls-hold phase5_freeze:yamls-freeze
-# Optional per-arm bottleneck:  label:yamls-dir:CAP_MBIT[:QUEUE]   (QUEUE words joined by _ ; default fq_codel = the deep queue)
+# Optional per-arm bottleneck:  label:yamls-dir:CAP_MBIT[:QUEUE[:n2]]   (5th field n2 = add the N2 delay/jitter: netem 5 ms, 2 ms jitter)   (QUEUE words joined by _ ; default fq_codel = the deep queue)
 #   run_series.sh 5 net_deep_hold:yamls-hold:230 net_deep_freeze:yamls-freeze:230 net_shallow_hold:yamls-hold:230:pfifo_limit_20
 # The cap is (re)applied before EVERY run of that arm and removed after it, so deep and shallow arms interleave in one session and each
 # arm's own ground truth is measured through the same cap and queue as its slowdown run. burst is the frozen NETCAP_BURST (default 64000).
@@ -15,12 +15,13 @@ for rep in $(seq 1 "$REPS"); do
   # arm order is shuffled afresh for every repetition (analysis plan: randomised order); the order used is printed and kept in the console log
   ORDER=$(printf '%s\n' "$@" | shuf); echo "[series] rep$rep order: $(echo $ORDER)"
   for spec in $ORDER; do
-    IFS=: read -r label y cap queue <<< "$spec"; queue="${queue//_/ }"
+    IFS=: read -r label y cap queue cond <<< "$spec"; queue="${queue//_/ }"
+    NETEM=""; [ "$cond" = n2 ] && NETEM="delay 5ms 2ms distribution normal"   # 5th field "n2" = second network condition (declared, not tuned)
     # tripwire watchdog (watchdog.sh): a hard flag means the harness is unhealthy -> do not start another arm
     if [ -f "$HOME/results/STOP_FLAG" ]; then echo "[series] STOP_FLAG present -> not starting $label rep$rep. Reasons:"; cat "$HOME/results/STOP_FLAG"; exit 1; fi
     echo "${cap:-off}" > "$HOME/results/.expected_cap"   # what the watchdog should find on worker2's NIC during this arm
     if [ -n "$cap" ]; then
-      NETCAP_BURST="${NETCAP_BURST:-64000}" "$HOME/kit/control/ctl_netcap.sh" "$cap" $queue > "$HOME/results/${label}_rep${rep}.cap.txt" 2>&1 \
+      NETCAP_NETEM="$NETEM" NETCAP_BURST="${NETCAP_BURST:-64000}" "$HOME/kit/control/ctl_netcap.sh" "$cap" $queue > "$HOME/results/${label}_rep${rep}.cap.txt" 2>&1 \
         || { echo "[series] $label rep$rep: cap NOT applied -> stopping. See ~/results/${label}_rep${rep}.cap.txt"; exit 1; }
       cat "$HOME/results/${label}_rep${rep}.cap.txt" | head -1
     else

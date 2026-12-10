@@ -37,7 +37,7 @@ class Runner:
         self.cpu_quota = config.get_cpu_quota(self.benchmark, self.request_type)
         self.target_processing_time_range = [0, self.baseline_service_processing_time[self.target_service]]
         if self.benchmark == "mutex":
-            self.target_processing_time_range = [400, self.baseline_service_processing_time[self.target_service]]
+            self.target_processing_time_range = [int(400 * float(os.environ.get("SLOWPOKE_MUTEX_SCALE", "1"))), self.baseline_service_processing_time[self.target_service]]
         self.baseline_throughputs = []
         self.poker_batch = args.poker_batch
         self.mutex_lock = args.mutex_lock

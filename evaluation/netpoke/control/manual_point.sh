@@ -8,11 +8,11 @@ set -uo pipefail
 YDIR="${1:?yamls-freeze|yamls-hold|yamls-orig}"; PT="${2:-400}"
 TOP="$HOME/slowpoke"; EVAL="$TOP/evaluation/mutex"; [ -d "$EVAL/$YDIR" ] || { echo "no $EVAL/$YDIR"; exit 1; }
 export SLOWPOKE_TOP="$TOP"
-export SPIN_TIME_SERVICE1="$PT" SPIN_TIME_SERVICE2=350
+SC="${SCALE:-1}"; export SPIN_TIME_SERVICE1="$PT" SPIN_TIME_SERVICE2=$(( 350 * SC ))
 export SLOWPOKE_DELAY_MICROS_SERVICE1=0
-if [ "${MODE:-slowdown}" = truth ]; then export SLOWPOKE_DELAY_MICROS_SERVICE2=0; else export SPIN_TIME_SERVICE1=800; export SLOWPOKE_DELAY_MICROS_SERVICE2=$(( (800 - PT) / 2 )); fi   # MODE=truth: really optimised, nothing frozen
+if [ "${MODE:-slowdown}" = truth ]; then export SLOWPOKE_DELAY_MICROS_SERVICE2=0; else export SPIN_TIME_SERVICE1=$(( 800 * SC )); export SLOWPOKE_DELAY_MICROS_SERVICE2=$(( (800 * SC - PT) / 2 )); fi   # MODE=truth: really optimised, nothing frozen
 export SLOWPOKE_POKER_BATCH_THRESHOLD=20000000 SLOWPOKE_POKER_BATCH_THRESHOLD_SERVICE1=100 SLOWPOKE_POKER_BATCH_THRESHOLD_SERVICE2=100
-export SLOWPOKE_PRERUN="" SLOWPOKE_PROCESSING_MICROS_SERVICE1="" SLOWPOKE_PROCESSING_MICROS_SERVICE2="" SLOWPOKE_MUTEX_IS_LOCKED=""
+export SLOWPOKE_PRERUN="" SLOWPOKE_PROCESSING_MICROS_SERVICE1="" SLOWPOKE_PROCESSING_MICROS_SERVICE2="" SLOWPOKE_MUTEX_IS_LOCKED=$([ "${LOCK:-0}" = 1 ] && echo true)
 export CLIENT_CPU_QUOTA=2
 # Delete only the Deployments. Deleting the Services too gives them NEW ClusterIPs on every redeploy, and CoreDNS (cache 30) then
 # briefly hands out the OLD address: requests hang (measured: 6/10 fast redeploys failed). Keeping the Services keeps the address fixed.
