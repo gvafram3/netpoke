@@ -196,7 +196,7 @@ run_test() {
     local benchmark=$1
     local ubuntu_client=$(kubectl get pod | grep ubuntu-client- | cut -f 1 -d " ") 
 
-    if [[ $benchmark != "boutique" && $benchmark != "synthetic" ]]; then
+    if [[ $benchmark != "boutique" && $benchmark != "synthetic" && $benchmark != "mutex" ]]; then
         start_rust_proxy $benchmark $ubuntu_client
     fi
 
@@ -310,11 +310,11 @@ if [[ "${FORCE_REDEPLOY:-0}" == "1" ]] || ! pods_healthy; then
     echo "[run.sh] Deleting all services"
     if [[ $benchmark == "mutex" ]]; then
         # keep the Services (stable ClusterIPs); recreating them made CoreDNS serve stale addresses right after redeploy
-        kubectl delete deployment --all --ignore-not-found=true
+        kubectl delete deployment --all --grace-period=1 --ignore-not-found=true
     else
-        kubectl delete -f $YAML_PATH --ignore-not-found=true
+        kubectl delete -f $YAML_PATH --grace-period=1 --ignore-not-found=true
     fi
-    kubectl delete -f $SLOWPOKE_TOP/client/client.yaml --ignore-not-found=true
+    kubectl delete -f $SLOWPOKE_TOP/client/client.yaml --grace-period=1 --ignore-not-found=true
     # wait for all pods to be deleted
     echo "[run.sh] Waiting for all pods to be deleted"
     while [[ $(kubectl get pods -n default 2>/dev/null | grep -v NAME | wc -l) -gt 0 ]]; do
