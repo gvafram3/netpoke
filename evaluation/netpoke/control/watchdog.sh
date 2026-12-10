@@ -8,7 +8,7 @@
 #   watchdog.sh once          one pass, print what it finds, exit 0 if no HARD problem (used by the smoke test)
 # Series tells us what cap it expects by writing ~/results/.expected_cap ("off" or "<Mbit>"); we compare that with the real tc state every 10th pass.
 R="$HOME/results"; mkdir -p "$R"; INTERVAL="${INTERVAL:-30}"; STALL_MIN="${STALL_MIN:-15}"
-BASE="$R/weave_baseline.txt"; HARD="$R/STOP_FLAG"; SOFT="$R/soft_flags.log"; LOG="$R/watchdog.log"
+BASE="$R/weave_baseline.txt"; PODBASE="$R/pod_baseline.txt"; HARD="$R/STOP_FLAG"; SOFT="$R/soft_flags.log"; LOG="$R/watchdog.log"
 BOTTLENECK_NODE="${BOTTLENECK_NODE:-worker1}"      # the node that is SUPPOSED to be busy (service A); others busy = soft flag
 ts(){ date '+%F %T'; }
 say(){ echo "$(ts) $*" | tee -a "$LOG"; }
@@ -17,7 +17,7 @@ soft(){ say "soft: $*"; echo "$(ts) $*" >> "$SOFT"; }
 weave_counts(){ kubectl -n kube-system get pods -l name=weave-net --no-headers -o wide 2>/dev/null | awk '{n="?"; for(i=1;i<=NF;i++) if($i ~ /^(control|worker[0-9]+)$/) n=$i; print n"="$4}' | sort; }
 # RESTARTS is column 4 (a restart "5 (3h ago)" adds extra columns, so the node name is found by pattern, not by position)
 if [ "$1" = baseline ]; then
-  weave_counts > "$BASE"; rm -f "$HARD"; : > "$R/.expected_cap"; echo off > "$R/.expected_cap"
+  weave_counts > "$BASE"; kubectl get pods --no-headers 2>/dev/null | awk '{print $1"="($4+0)}' > "$PODBASE"; rm -f "$HARD"; : > "$R/.expected_cap"; echo off > "$R/.expected_cap"
   echo "weave baseline saved:"; cat "$BASE"; exit 0
 fi
 [ -s "$BASE" ] || { echo "no weave baseline yet: run  watchdog.sh baseline  first"; exit 2; }
@@ -32,7 +32,7 @@ check(){
   # 2. Weave restart counts unchanged since baseline (a Weave restart mid-run silently changes the network)
   now=$(weave_counts); [ "$now" = "$(cat "$BASE")" ] || hard "Weave restart counts changed: baseline [$(tr '\n' ' ' < "$BASE")] now [$(echo "$now" | tr '\n' ' ')]"
   # 3. experiment pods: restarts or crash loops in the default namespace
-  pr=$(kubectl get pods --no-headers 2>/dev/null | awk '$4+0>0 || $3 ~ /CrashLoop|Error|OOMKilled|ImagePull/ {print $1":"$3":"$4}' | tr '\n' ' ')
+  pr=$(kubectl get pods --no-headers 2>/dev/null | awk -v B="$(cat "$PODBASE" 2>/dev/null | tr '\n' ' ')" 'BEGIN{n=split(B,a," ");for(i=1;i<=n;i++){split(a[i],p,"=");b[p[1]]=p[2]}} {r=$4+0; if(($1 in b)? r>b[$1] : r>0 || $3 ~ /CrashLoop|Error|OOMKilled|ImagePull/) print $1":"$3":"$4}' | tr '\n' ' ')
   [ -z "$pr" ] || hard "pod restarts/crash: $pr"
   # 4. control-node disk and memory
   du=$(df / --output=pcent | tail -1 | tr -dc 0-9); [ "${du:-0}" -lt 90 ] || hard "control disk ${du}% full"
@@ -52,7 +52,7 @@ check(){
   fi
   # 8. cap state: every 10th pass compare tc with what the series expects
   if [ $((pass % 10)) -eq 1 ] && pgrep -f run_series.sh >/dev/null && [ -f "$R/.expected_cap" ]; then
-    exp=$(cat "$R/.expected_cap"); real=$("$HOME/kit/control/ctl_netcap.sh" show 2>/dev/null | grep -c htb)
+    exp=$(cat "$R/.expected_cap"); real=$("$HOME/kit/control/ctl_netcap.sh" show 2>/dev/null | grep -c "parent 1:10")
     if [ "$exp" = off ] && [ "$real" -gt 0 ]; then soft "a cap is present but the running arm expects none (left over from the previous arm?)"; fi
     if [ "$exp" != off ] && [ "$real" -eq 0 ]; then hard "arm expects a ${exp} Mbit cap but none is active on worker2"; fi
   fi
