@@ -34,6 +34,7 @@ def tcrit(df):
     return T975[ks[0]] if ks else 1.96
 
 ap = argparse.ArgumentParser(); ap.add_argument("logs", nargs="*"); ap.add_argument("--out", default=os.path.expanduser("~/results/summary"))
+ap.add_argument("--q1-eff", type=float, default=None, help="measured effective CPUs of the target node (e.g. 1.69); adds table 6 (nominal q1=2 vs measured)")
 a = ap.parse_args()
 
 runs = {}
@@ -43,14 +44,14 @@ for pat in a.logs or [os.path.expanduser("~/results/*.log")]:
         if not m: continue
         d = parse_log(p); info = levels_info(d)
         if d["finished"]:
-            gt, pr = d["final"]["Groundtruth"], d["final"]["Predicted"]; partial = False
+            gt, pr = d["final"]["Groundtruth"], d["final"]["Predicted"]; sl = d["final"]["Slowdown"]; partial = False
         else:
-            ks = sorted(d["levels"]); gt = [d["levels"][k][0] for k in ks]; pr = [d["levels"][k][2] for k in ks]; partial = True
+            ks = sorted(d["levels"]); gt = [d["levels"][k][0] for k in ks]; pr = [d["levels"][k][2] for k in ks]; sl = [d["levels"][k][1] for k in ks]; partial = True
         if not gt: print(f"(skip {os.path.basename(p)}: no finished level yet)"); continue
         err = [100 * (x - y) / y for x, y in zip(pr, gt)]
         lv = info[0][:len(gt)] if info else [{"p": None, "pct": None}] * len(gt)
         if d.get("capped"): print(f"({os.path.basename(p)}: {d['capped']} capped measurement(s) - throughputs corrected by capped/planned counter)")
-        runs.setdefault(m.group(1), []).append({"file": os.path.basename(p), "rep": int(m.group(2)), "gt": gt, "pred": pr, "err": err,
+        runs.setdefault(m.group(1), []).append({"file": os.path.basename(p), "rep": int(m.group(2)), "gt": gt, "pred": pr, "slow": sl, "err": err,
                                                "base": d["baseline"], "lv": lv, "partial": partial})
 if not runs: sys.exit("no usable logs")
 for rs in runs.values(): rs.sort(key=lambda r: r["rep"])
@@ -88,10 +89,10 @@ rows = []
 for name, s in arm.items():
     rng = lambda v: f"{min(v):+.1f} .. {max(v):+.1f}"
     rows.append([name + (" *" if s["partial"] else ""), s["n"], f2(rms(s["lm_all"])), f2(st.mean(s["lm_all"]), 2, True), rng(s["lm_all"]),
-                 f2(rms(s["lm_c3"])) if s["n"] > 3 else "(same)", rng(s["lm_c3"]) if s["n"] > 3 else "(same)"])
+                 f2(rms(s["lm_c3"])) if s["n"] > 3 else "(same)", rng(s["lm_c3"]) if s["n"] > 3 else "(same)", f"{max(s['lm_all'], key=abs):+.2f}  (level {max(range(len(s['lm_all'])), key=lambda i: abs(s['lm_all'][i]))})"])
 emit(*table("1. HEADLINE PER ARM  (errors are LEVEL MEANS; RMSE across levels; bias = mean signed level error)",
-            ["ARM", "RUNS", "RMSE % ALL RUNS", "BIAS % ALL", "LEVEL-MEAN ERROR RANGE ALL", "RMSE % CENTRAL 3", "RANGE CENTRAL 3"], rows,
-            note=("* includes an unfinished run (completed levels only). " if any(x["partial"] for x in arm.values()) else "") + "With 3 or fewer runs CENTRAL 3 equals ALL RUNS."))
+            ["ARM", "RUNS", "RMSE % ALL RUNS", "BIAS % ALL", "LEVEL-MEAN ERROR RANGE ALL", "RMSE % CENTRAL 3", "RANGE CENTRAL 3", "WORST LEVEL IN THE MEAN SERIES (|level mean|)"], rows,
+            note=("THREE ERROR LABELS used everywhere: (a) LEVEL MEAN = average over repetitions at one level; (b) WORST LEVEL IN THE MEAN SERIES = the largest |level mean| of an arm; (c) WORST SINGLE REPETITION = the largest single-run error at any level (table 2, last column). " if True else "") + ("* includes an unfinished run (completed levels only). " if any(x["partial"] for x in arm.values()) else "") + "With 3 or fewer runs CENTRAL 3 equals ALL RUNS."))
 
 rows = []
 for name, s in arm.items():
@@ -126,13 +127,33 @@ for pre, kf, kh in pairs:
     for i in range(L):
         d = [abs(F[k]["err"][i]) - abs(H[k]["err"][i]) for k in reps]; m, lo, hi = ci(d)
         lv = F[reps[0]]["lv"][i]
+        db = [F[k]["err"][i] - H[k]["err"][i] for k in reps]; mb, lob, hib = ci(db)
         rows.append([i, lv["p"] if lv["p"] is not None else "-", f2(st.mean(F[k]["err"][i] for k in reps), 2, True), f2(st.mean(H[k]["err"][i] for k in reps), 2, True),
-                     f2(m, 2, True), f"{f2(lo, 2, True)} .. {f2(hi, 2, True)}", f"{sum(1 for x in d if x > 0)}/{n}"])
+                     f2(m, 2, True), f"{f2(lo, 2, True)} .. {f2(hi, 2, True)}", f"{sum(1 for x in d if x > 0)}/{n}",
+                     f2(mb, 2, True), f"{f2(lob, 2, True)} .. {f2(hib, 2, True)}"])
     d = [rmse_bias(F[k]["err"][:L])[0] - rmse_bias(H[k]["err"][:L])[0] for k in reps]; m, lo, hi = ci(d)
-    rows.append(["ALL", "-", "-", "-", f2(m, 2, True), f"{f2(lo, 2, True)} .. {f2(hi, 2, True)}", f"{sum(1 for x in d if x > 0)}/{n}"])
+    db = [rmse_bias(F[k]["err"][:L])[1] - rmse_bias(H[k]["err"][:L])[1] for k in reps]; mb, lob, hib = ci(db)
+    rows.append(["ALL", "-", "-", "-", f2(m, 2, True), f"{f2(lo, 2, True)} .. {f2(hi, 2, True)}", f"{sum(1 for x in d if x > 0)}/{n}",
+                 f2(mb, 2, True), f"{f2(lob, 2, True)} .. {f2(hib, 2, True)}"])
     emit(*table(f"4. PAIRED COMPARISON - {pre}: _freeze (Slowpoke) vs _hold (NetPoke), {n} paired repetition(s)",
-                ["LEVEL", "TARGET us", "MEAN ERR % FREEZE", "MEAN ERR % HOLD", "MEAN d = |err freeze| - |err hold|  (+ = hold smaller)", "95% INTERVAL FOR d", "REPS WHERE HOLD SMALLER"], rows,
-                note="Last row 'ALL' is the same comparison on each repetition's RMSE (freeze minus hold). Intervals are wide when n is small."))
+                ["LEVEL", "TARGET us", "MEAN ERR % FREEZE", "MEAN ERR % HOLD", "MEAN d = |err freeze| - |err hold|  (+ = hold smaller)", "95% INTERVAL FOR d", "REPS WHERE HOLD SMALLER", "MEAN d_bias = err freeze - err hold (signed)", "95% INTERVAL FOR d_bias"], rows,
+                note="Last row 'ALL' is the same comparison on each repetition's RMSE and signed bias (freeze minus hold). The signed columns show direction (does the hold move predictions up or down), the absolute columns show size. Intervals are wide when n is small."))
+
+if a.q1_eff:
+    rows = []; scale = 2.0 / a.q1_eff     # main.py's delay term is d*c1/q1 with q1 = 2; with q1_eff it scales by 2/q1_eff
+    for name, rs in runs.items():
+        en, ee = [], []
+        for r in rs:
+            e_alt = []
+            for g, sl_, p in zip(r["gt"], r["slow"], r["pred"]):
+                delta = 1.0 / sl_ - 1.0 / p if sl_ > 0 and p > 0 else float("nan")
+                den = 1.0 / sl_ - delta * scale if not math.isnan(delta) else float("nan")
+                e_alt.append(100 * ((1.0 / den) - g) / g if den == den and den > 0 else float("nan"))
+            en.append(rmse_bias(r["err"])); ee.append(rmse_bias(e_alt))
+        rows.append([name, f2(st.mean(x[0] for x in en)), f2(st.mean(x[1] for x in en), 2, True), f2(st.mean(x[0] for x in ee)), f2(st.mean(x[1] for x in ee), 2, True)])
+    emit(*table(f"6. NOMINAL q1 = 2 vs MEASURED q1_eff = {a.q1_eff:g}  (Eq. 9 re-evaluated; per-run RMSE and bias averaged over repetitions)",
+                ["ARM", "RMSE % q1=2 (as run)", "BIAS % q1=2", f"RMSE % q1_eff={a.q1_eff:g}", f"BIAS % q1_eff={a.q1_eff:g}"], rows,
+                note="Only the delay term of Eq. 9 is rescaled (delta x 2 / q1_eff); nothing is re-measured. The q1=2 columns are the as-run numbers and are the primary result; q1_eff is reported beside them."))
 
 rows = []
 for name, rs in runs.items():
