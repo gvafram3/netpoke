@@ -16,6 +16,9 @@ for rep in $(seq 1 "$REPS"); do
   ORDER=$(printf '%s\n' "$@" | shuf); echo "[series] rep$rep order: $(echo $ORDER)"
   for spec in $ORDER; do
     IFS=: read -r label y cap queue <<< "$spec"; queue="${queue//_/ }"
+    # tripwire watchdog (watchdog.sh): a hard flag means the harness is unhealthy -> do not start another arm
+    if [ -f "$HOME/results/STOP_FLAG" ]; then echo "[series] STOP_FLAG present -> not starting $label rep$rep. Reasons:"; cat "$HOME/results/STOP_FLAG"; exit 1; fi
+    echo "${cap:-off}" > "$HOME/results/.expected_cap"   # what the watchdog should find on worker2's NIC during this arm
     if [ -n "$cap" ]; then
       NETCAP_BURST="${NETCAP_BURST:-64000}" "$HOME/kit/control/ctl_netcap.sh" "$cap" $queue > "$HOME/results/${label}_rep${rep}.cap.txt" 2>&1 \
         || { echo "[series] $label rep$rep: cap NOT applied -> stopping. See ~/results/${label}_rep${rep}.cap.txt"; exit 1; }
@@ -31,6 +34,7 @@ for rep in $(seq 1 "$REPS"); do
       echo "[series] $label rep$rep SKIPPED a redeploy (stale settings) -> result invalid, stopping."; exit 1; fi
     if grep -qE "Speed is 0(\.0*)?," "$HOME/results/${label}_rep${rep}.log"; then
       echo "[series] $label rep$rep had a warm-up with 0 req/s (a stalled measurement) -> result invalid, stopping."; exit 1; fi
+    if [ -f "$HOME/results/STOP_FLAG" ]; then echo "[series] $label rep$rep ran while the watchdog raised a HARD flag -> this run is NOT valid. Reasons:"; cat "$HOME/results/STOP_FLAG"; exit 1; fi
     echo "[series] $label rep$rep finished ($(( ($(date +%s)-START)/60 )) min since start)"
   done
 done
