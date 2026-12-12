@@ -17,11 +17,18 @@ rm -rf "$EVAL/yamls"; cp -r "$EVAL/$YDIR" "$EVAL/yamls"
 mkdir -p "$HOME/results"; OUT="$HOME/results/${LABEL}_rep${REP}.log"
 EXTRA=""; [ "${MUTEX:-0}" = 1 ] && EXTRA="--mutex_lock"
 echo "[run_arm] $LABEL rep$REP  yamls=$YDIR  -> $OUT   ($(date))"
+# Amendment 3: keep the paused service's log of every pod life (src/run.sh saves it before each redeploy, this script
+# before its final delete). POD_LOGS=0 switches it off. Files: ~/results/podlogs/<label>_rep<N>/ (index.tsv lists them).
+if [ "${POD_LOGS:-1}" = 1 ]; then
+    export SLOWPOKE_POD_LOG_DIR="$HOME/results/podlogs/${LABEL}_rep${REP}"
+    export SLOWPOKE_POD_LOG_SAVER="$HOME/kit/control/save_pod_logs.sh"
+fi
 cd "$HOME/slowpoke/evaluation" || exit 1
 kubectl delete -f mutex/yamls --ignore-not-found >/dev/null 2>&1
 python3 ../src/main.py -b mutex -x service1 -r mix -t "${THREADS:-8}" -c "${CONNS:-512}" \
    --num_exp "${NUM_EXP:-10}" --repetitions 1 --num_req "${NUM_REQ:-20000}" --poker_batch_req 100 $EXTRA "$@" > "$OUT" 2>&1
 RC=$?
+[ -n "${SLOWPOKE_POD_LOG_DIR:-}" ] && [ -x "${SLOWPOKE_POD_LOG_SAVER:-}" ] && "$SLOWPOKE_POD_LOG_SAVER" "$SLOWPOKE_POD_LOG_DIR" arm-end >> "$OUT" 2>&1
 kubectl delete -f mutex/yamls --ignore-not-found >/dev/null 2>&1
 grep -E "Error percentage" "$OUT" | tail -1
 echo "[run_arm] exit=$RC  log=$OUT"

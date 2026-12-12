@@ -306,6 +306,11 @@ pods_healthy() {
 }
 
 if [[ "${FORCE_REDEPLOY:-0}" == "1" ]] || ! pods_healthy; then
+    # Amendment 3: save the paused service's log before its pods are deleted (the previous step's measurement is over and
+    # the next step's pods do not exist yet). Off unless run_arm.sh sets both variables; unset = behaviour as before.
+    if [[ -n "${SLOWPOKE_POD_LOG_DIR:-}" && -x "${SLOWPOKE_POD_LOG_SAVER:-}" ]]; then
+        "$SLOWPOKE_POD_LOG_SAVER" "$SLOWPOKE_POD_LOG_DIR" pre-redeploy
+    fi
     # delete all services
     echo "[run.sh] Deleting all services"
     if [[ $benchmark == "mutex" ]]; then
