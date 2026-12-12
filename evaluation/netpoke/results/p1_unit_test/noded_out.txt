@@ -1,0 +1,28 @@
+kernel 7.0.0-1021-aws
+TEST T1_on_plug_1514000B PASS  leaf=plug_1514000B hook=on pauses=20+1 priming pause_leak_agg=0.0% placebo_agg=100.0% overlaps=0 pkts=148033 | check_nodehold: VALID | B closed/opened 21/21, Poker holds/releases 21/21 | order violations close=0 open=0 vs_pause_end=0 | B closed at most 0.35 ms after the pause request (leak window starts 3 ms after it) | helper toggle median 120 us, Poker round trip median 315 us | leaf restored identical: True | helper exit rc=0
+   check_nodehold: counts: helper_holds=21 helper_releases=21 helper_fail=0 helper_auto=0 helper_disc=0 poker_pauses=21 poker_nodeholds=21 poker_failed=0 | VALID
+TEST T1_on_plug_30280B PASS  leaf=plug_30280B hook=on pauses=20+1 priming pause_leak_agg=0.0% placebo_agg=100.0% overlaps=0 pkts=148113 | check_nodehold: VALID | B closed/opened 21/21, Poker holds/releases 21/21 | order violations close=0 open=0 vs_pause_end=0 | B closed at most 0.27 ms after the pause request (leak window starts 3 ms after it) | helper toggle median 112 us, Poker round trip median 197 us | leaf restored identical: True | helper exit rc=0
+   check_nodehold: counts: helper_holds=21 helper_releases=21 helper_fail=0 helper_auto=0 helper_disc=0 poker_pauses=21 poker_nodeholds=21 poker_failed=0 | VALID
+TEST T1_on_tbf_fq_codel PASS  leaf=tbf hook=on pauses=20+1 priming pause_leak_agg=0.0% placebo_agg=100.0% overlaps=0 pkts=148095 | check_nodehold: VALID | B closed/opened 21/21, Poker holds/releases 21/21 | order violations close=0 open=0 vs_pause_end=0 | B closed at most 0.27 ms after the pause request (leak window starts 3 ms after it) | helper toggle median 33 us, Poker round trip median 218 us | leaf restored identical: True | helper exit rc=0
+   check_nodehold: counts: helper_holds=21 helper_releases=21 helper_fail=0 helper_auto=0 helper_disc=0 poker_pauses=21 poker_nodeholds=21 poker_failed=0 | VALID
+TEST T1_off_plug_1514000B PASS  leaf=plug_1514000B hook=off pauses=20+1 priming pause_leak_agg=100.2% placebo_agg=100.0% overlaps=0 pkts=155668 | helper saw a client: False | Poker printed nodehold lines: False (control: A only)
+TEST T1_off_tbf_fq_codel PASS  leaf=tbf hook=off pauses=20+1 priming pause_leak_agg=11.6% placebo_agg=100.0% overlaps=0 pkts=149435 | helper saw a client: False | Poker printed nodehold lines: False (control: A only)
+TEST T2_hookoff_netpoke0 PASS  SLOWPOKE_NETPOKE=0 hook unset | start-up syscall sequence identical: True (42 vs 42 calls) | per-pause syscall sequences identical: True (pauses done 15 vs 15, traced 15 vs 15; distinct sequences 2 vs 2) | new Poker connected to a unix socket path: False
+   per-pause sequence (old): read fcntl kill write clock_nanosleep write kill write
+   per-pause sequence (old): read kill write clock_nanosleep write kill write
+   per-pause sequence (new): read fcntl kill write clock_nanosleep write kill write
+   per-pause sequence (new): read kill write clock_nanosleep write kill write
+TEST T2_hookoff_netpoke1 PASS  SLOWPOKE_NETPOKE=1 hook unset | start-up syscall sequence identical: True (53 vs 53 calls) | per-pause syscall sequences identical: True (pauses done 15 vs 15, traced 15 vs 15; distinct sequences 2 vs 2) | new Poker connected to a unix socket path: False
+   per-pause sequence (old): read fcntl sendmsg recvmsg write kill write clock_nanosleep write kill write sendmsg recvmsg write
+   per-pause sequence (old): read sendmsg recvmsg write kill write clock_nanosleep write kill write sendmsg recvmsg write
+   per-pause sequence (new): read fcntl sendmsg recvmsg write kill write clock_nanosleep write kill write sendmsg recvmsg write
+   per-pause sequence (new): read sendmsg recvmsg write kill write clock_nanosleep write kill write sendmsg recvmsg write
+TEST T2_helper_saw_no_client PASS  helper running during both hook-off Poker runs; client connections seen: False
+TEST T3_auto_release PASS  B closed at 0.5 s: True | auto-release after [2002.131] ms | B open at 2.4 s (pause still running): True | Poker logged FAILED release: True | check_nodehold says: INVALID: 1 helper FAIL lines; 1 helper auto-release lines; 1 Poker 'nodehold: FAILED' lines
+TEST T3_poker_killed_mid_hold PASS  B closed during pause: True | Poker SIGKILLed -> helper logged disconnect-release: True | B open 0.2 s later: True
+TEST T3_helper_SIGTERM_mid_hold_tbf PASS  B closed during pause: True (leaf showed: qdisc tbf 10: parent 1:10 rate 8Kbit burst 1600b/1 mpu 0b lat 8.64s linklayer ethernet) | helper exit rc=0, restore_open=OK: True | leaf identical to before the helper started: True | traffic passes: True | Poker's later release logged FAILED: True
+TEST T3_helper_SIGTERM_mid_hold_plug PASS  B closed during pause: True | helper exit rc=0, restore_open=OK: True | leaf identical to before the helper started: True | traffic passes: True | Poker's later release logged FAILED: True
+TEST T3_two_clients PASS  A hold: answer K closed as expected=True | B hold: answer K closed as expected=True | A release: answer K closed as expected=True | B release: answer K open as expected=True
+TEST T3_refusals PASS  second helper rc=1 | tbfgate on a plug leaf rc=1 | plug on a tbf leaf rc=1 | no leaf rc=1 | messages: ['start dev=vq0 parent=1:10 leaf=10: kind=plug (assumed open, as the cap script leaves it: release_indefinite)\nnoded: uptime_s=99168.415868 FATAL another helper is already serving /run/netpoke-test/noded.sock', "FATAL leaf 10: under 1:10 is 'plug', mode needs 'tbf'", "FATAL leaf 10: under 1:10 is 'tbf', mode needs 'plug'", 'FATAL found 0 qdiscs under parent 1:10 on vq0 (need exactly 1; did the cap script build the leaf?)']
+TEST T3_helper_absent PASS  pauses completed 5/5 (A only) | 'FAILED connect' at start: True | 'FAILED hold' lines: 5
+SUMMARY 15/15 tests passed

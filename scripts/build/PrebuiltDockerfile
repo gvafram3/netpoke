@@ -23,7 +23,7 @@ RUN mkdir /slowpoke
 COPY ./slowpoke/poker /slowpoke/poker
 
 RUN echo "compiling poker ${POKER_CACHEBUST}" && \
-    gcc /slowpoke/poker/poker.c /slowpoke/poker/net_hold.c -O2 -o /usr/bin/poker
+    gcc /slowpoke/poker/poker.c /slowpoke/poker/net_hold.c /slowpoke/poker/node_hold.c -O2 -o /usr/bin/poker
 # Build all applications inside /app/cmd/boutique/
 RUN mkdir -p /app/bin && \
     for d in /app/cmd/${BENCHMARK}/*; do \

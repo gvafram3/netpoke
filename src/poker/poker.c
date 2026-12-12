@@ -11,6 +11,7 @@
 #include <pthread.h>
 
 #include "net_hold.h"
+#include "node_hold.h"
 
 #define FIFO_PATH "/tmp/slowpoke_fifo"
 #define FIFO_RECOVER_PATH "/tmp/slowpoke_fifo_recover"
@@ -117,7 +118,8 @@ void *monitor_fifo(void *arg) {
             long long nanosleep = *(long long *)(&buffer[0]);
             accumulated_nano_sleep += nanosleep;
             long long start_time = get_current_time_ns();
-            net_hold();
+            net_hold();      /* point A: the pod's own egress (unchanged) */
+            node_hold();     /* point B: the bottleneck queue on the node; no-op unless SLOWPOKE_NODE_HOLD_SOCK is set */
             if (kill(-child_pgid, SIGSTOP) == -1) {
                 printf("error in stopping");
                 fflush(stdout);
@@ -149,6 +151,7 @@ void *monitor_fifo(void *arg) {
                 printf("poker: pause_end uptime_s=%.3f\n", cont_time / 1e9);
                 fflush(stdout);
             }
+            node_release();  /* release B first, then A (Amendment 3 order) */
             net_release();
         }
 
@@ -242,6 +245,7 @@ int main(int argc, char *argv[]) {
         if (net_pause_init_from_env() != 0) {
             fprintf(stderr, "NetPoke init failed; continuing without egress hold\n");
         }
+        node_hold_init_from_env();   /* prints its own FAILED line; pauses then log FAILED until the helper answers */
 
         // Create threads
         pthread_t fifo_thread, child_thread;

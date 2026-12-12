@@ -5,5 +5,5 @@ set -euo pipefail
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DST="$(cd "$SRC/../../app/slowpoke/poker" && pwd)"
 
-cp -f "$SRC/poker.c" "$SRC/net_hold.c" "$SRC/net_hold.h" "$DST/"
+cp -f "$SRC/poker.c" "$SRC/net_hold.c" "$SRC/net_hold.h" "$SRC/node_hold.c" "$SRC/node_hold.h" "$DST/"
 echo "Synced poker sources -> $DST"
