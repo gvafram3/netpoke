@@ -54,7 +54,13 @@ check(){
   if [ $((pass % 10)) -eq 1 ] && pgrep -f run_series.sh >/dev/null && [ -f "$R/.expected_cap" ]; then
     exp=$(cat "$R/.expected_cap"); real=$("$HOME/kit/control/ctl_netcap.sh" show 2>/dev/null | grep -c "parent 1:10")
     if [ "$exp" = off ] && [ "$real" -gt 0 ]; then soft "a cap is present but the running arm expects none (left over from the previous arm?)"; fi
-    if [ "$exp" != off ] && [ "$real" -eq 0 ]; then hard "arm expects a ${exp} Mbit cap but none is active on worker2"; fi
+    if [ "$exp" != off ] && [ "$real" -eq 0 ]; then
+      # Re-check before a HARD flag: between two arms run_series.sh removes the cap a second or so before it writes the next arm's .expected_cap
+      # (this raised a false HARD at 2026-12-12 11:18:39, one second after n2_freeze_rep5 had finished). Only a cap that is STILL missing 20 s later, with the
+      # same expectation, is a real problem.
+      sleep 20; exp2=$(cat "$R/.expected_cap" 2>/dev/null); real2=$("$HOME/kit/control/ctl_netcap.sh" show 2>/dev/null | grep -c "parent 1:10")
+      if [ "$exp2" = "$exp" ] && [ "$real2" -eq 0 ] && [ "$exp2" != off ] && pgrep -f run_series.sh >/dev/null; then hard "arm expects a ${exp} Mbit cap but none is active on worker2 (confirmed twice, 20 s apart)"; fi
+    fi
   fi
   return $HARDHIT
 }
