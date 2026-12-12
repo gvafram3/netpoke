@@ -20,8 +20,17 @@ kubectl delete deployment service1 service2 --ignore-not-found >/dev/null 2>&1
 while [ "$(kubectl get pods --no-headers 2>/dev/null | grep -vc ubuntu-client)" -ne 0 ]; do sleep 1; done
 for f in "$EVAL/$YDIR"/*.yaml; do envsubst < "$f" | kubectl apply -f -; done
 kubectl get pod | grep -q ubuntu-client- || envsubst < "$TOP/client/client.yaml" | kubectl apply -f -
-echo "waiting for pods..."; while [ "$(kubectl get pods --no-headers | grep -vc ' 1/1 .*Running')" -ne 0 ]; do sleep 2; done
-for s in service1 service2; do kubectl get pods --no-headers | grep -q "^$s-.* 1/1 .*Running" || { echo "ERROR: $s pod is not running (see the 'kubectl apply' errors above)"; exit 1; }; done
+# Wait until service1, service2 and the client EXIST and are 1/1 Running, and nothing else is not ready. The old loop only counted pods
+# that were already listed, so right after 'kubectl apply' (before the ReplicaSets had created the new pods) it saw only the running
+# client and stopped at once; the check below then failed for a pod that started a second later (P2, 2026-12-12 20:50:32-34 UTC).
+pods_ready(){ local p s; p=$(kubectl get pods --no-headers 2>/dev/null) || return 1
+  for s in service1 service2 ubuntu-client; do echo "$p" | grep -q "^$s-[^ ]* *1/1 *Running " || return 1; done
+  [ "$(echo "$p" | grep -vc ' 1/1 *Running ')" -eq 0 ]; }
+echo "waiting for pods..."; WAIT_END=$(( $(date +%s) + ${POD_WAIT_S:-240} ))
+until pods_ready; do
+  [ "$(date +%s)" -ge "$WAIT_END" ] && { echo "ERROR: service1/service2/client not all 1/1 Running after ${POD_WAIT_S:-240} s:"; kubectl get pods --no-headers; exit 1; }
+  sleep 2
+done
 # Gate: wait until one request through service1:80 succeeds before declaring READY. Right after a fresh deploy the very first
 # connection occasionally fails for a few seconds (measured 1/10 even with fixed Service addresses). Logs how many tries it took.
 CLG=$(kubectl get pod -o name | grep ubuntu-client | head -1)
