@@ -1,0 +1,239 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from PrebuiltDockerfile
+#1 transferring dockerfile: 1.41kB 0.0s done
+#1 DONE 0.0s
+
+#2 [context golang:alpine] load metadata for golang:alpine@sha256:8a5910f31396cd4d89662f56c68b3ae31d374308270a1c3bd96672ee5ed43414
+#2 ...
+
+#3 [auth] library/golang:pull token for registry-1.docker.io
+#3 DONE 0.0s
+
+#2 [context golang:alpine] load metadata for golang:alpine@sha256:8a5910f31396cd4d89662f56c68b3ae31d374308270a1c3bd96672ee5ed43414
+#2 DONE 1.3s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [context golang:alpine] golang:alpine@sha256:8a5910f31396cd4d89662f56c68b3ae31d374308270a1c3bd96672ee5ed43414
+#5 resolve docker.io/library/golang:alpine@sha256:8a5910f31396cd4d89662f56c68b3ae31d374308270a1c3bd96672ee5ed43414 0.0s done
+#5 DONE 0.2s
+
+#6 [internal] load build context
+#6 transferring context: 90.47MB 1.4s done
+#6 DONE 1.5s
+
+#5 [context golang:alpine] golang:alpine@sha256:8a5910f31396cd4d89662f56c68b3ae31d374308270a1c3bd96672ee5ed43414
+#5 sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1 32B / 32B 0.1s done
+#5 sha256:1e707d1be9b7cfef08708f1d35029e5e65c69766a1e39e2c027d0acd54b8e7b5 126B / 126B 0.2s done
+#5 sha256:ef1dbfdbb5d59bdeac07b1398a9f0808b453513bf6a76eb3ffd509a284483095 24.12MB / 71.08MB 1.2s
+#5 sha256:aa6e7f3ded592e443fd9ff13e0934fc149b642f26b962019d38fc8879f8764d1 247.53kB / 247.53kB 0.4s done
+#5 sha256:e2de96513ba9eb53b431787ec8a65cdde380ac4772a3e4c4b714dcfde2a102b5 3.85MB / 3.85MB 0.4s done
+#5 extracting sha256:e2de96513ba9eb53b431787ec8a65cdde380ac4772a3e4c4b714dcfde2a102b5 0.5s done
+#5 extracting sha256:aa6e7f3ded592e443fd9ff13e0934fc149b642f26b962019d38fc8879f8764d1
+#5 sha256:ef1dbfdbb5d59bdeac07b1398a9f0808b453513bf6a76eb3ffd509a284483095 57.67MB / 71.08MB 1.5s
+#5 extracting sha256:aa6e7f3ded592e443fd9ff13e0934fc149b642f26b962019d38fc8879f8764d1 0.2s done
+#5 sha256:ef1dbfdbb5d59bdeac07b1398a9f0808b453513bf6a76eb3ffd509a284483095 71.08MB / 71.08MB 1.7s
+#5 sha256:ef1dbfdbb5d59bdeac07b1398a9f0808b453513bf6a76eb3ffd509a284483095 71.08MB / 71.08MB 1.7s done
+#5 extracting sha256:ef1dbfdbb5d59bdeac07b1398a9f0808b453513bf6a76eb3ffd509a284483095
+#5 extracting sha256:ef1dbfdbb5d59bdeac07b1398a9f0808b453513bf6a76eb3ffd509a284483095 4.3s done
+#5 DONE 6.2s
+
+#5 [context golang:alpine] golang:alpine@sha256:8a5910f31396cd4d89662f56c68b3ae31d374308270a1c3bd96672ee5ed43414
+#5 extracting sha256:1e707d1be9b7cfef08708f1d35029e5e65c69766a1e39e2c027d0acd54b8e7b5 0.0s done
+#5 extracting sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1 0.0s done
+#5 DONE 6.2s
+
+#7 [ 1/13] RUN echo "Building image for mutex benchmark (poker fa71b5e)"
+#7 0.260 Building image for mutex benchmark (poker fa71b5e)
+#7 DONE 2.4s
+
+#8 [ 2/13] RUN apk add --no-cache gcc musl-dev linux-headers zeromq-dev iftop iproute2
+#8 0.788 ( 1/33) Upgrading musl (1.2.6-r2 -> 1.2.6-r3)
+#8 0.806 ( 2/33) Installing libgcc (15.2.0-r5)
+#8 0.812 ( 3/33) Installing jansson (2.15.0-r0)
+#8 0.817 ( 4/33) Installing libstdc++ (15.2.0-r5)
+#8 0.842 ( 5/33) Installing zstd-libs (1.6.0-r1)
+#8 0.854 ( 6/33) Installing binutils (2.45.1-r1)
+#8 0.935 ( 7/33) Installing libgcc-static (15.2.0-r5)
+#8 0.963 ( 8/33) Installing libgomp (15.2.0-r5)
+#8 0.972 ( 9/33) Installing libatomic (15.2.0-r5)
+#8 0.976 (10/33) Installing gmp (6.3.0-r4)
+#8 0.984 (11/33) Installing isl26 (0.26-r2)
+#8 1.006 (12/33) Installing mpfr4 (4.2.2-r0)
+#8 1.017 (13/33) Installing mpc1 (1.3.1-r1)
+#8 1.022 (14/33) Installing gcc (15.2.0-r5)
+#8 2.910 (15/33) Installing ncurses-terminfo-base (6.6_p20260516-r0)
+#8 2.918 (16/33) Installing libncursesw (6.6_p20260516-r0)
+#8 2.926 (17/33) Installing libpcap (1.10.7-r0)
+#8 2.934 (18/33) Installing iftop (1.0_pre4-r0)
+#8 2.939 (19/33) Installing libcap2 (2.78-r0)
+#8 2.944 (20/33) Installing libelf (0.195-r0)
+#8 2.950 (21/33) Installing libmnl (1.0.5-r2)
+#8 2.955 (22/33) Installing iproute2-minimal (7.0.0-r0)
+#8 2.966 (23/33) Installing libxtables (1.8.13-r0)
+#8 2.972 (24/33) Installing iproute2-tc (7.0.0-r0)
+#8 2.983 (25/33) Installing iproute2-ss (7.0.0-r0)
+#8 2.989 (26/33) Installing iproute2 (7.0.0-r0)
+#8 2.999   Executing iproute2-7.0.0-r0.post-install
+#8 3.002 (27/33) Installing linux-headers (7.0.0-r1)
+#8 3.134 (28/33) Installing musl-dev (1.2.6-r3)
+#8 3.253 (29/33) Installing libsodium (1.0.22-r0)
+#8 3.268 (30/33) Installing libzmq (4.3.5-r2)
+#8 3.279 (31/33) Installing pkgconf (2.5.1-r0)
+#8 3.285 (32/33) Installing libsodium-dev (1.0.22-r0)
+#8 3.296 (33/33) Installing zeromq-dev (4.3.5-r2)
+#8 3.302 Executing busybox-1.37.0-r31.trigger
+#8 3.310 OK: 209.0 MiB in 49 packages
+#8 DONE 4.1s
+
+#9 [ 3/13] WORKDIR /app
+#9 DONE 0.1s
+
+#10 [ 4/13] COPY go.mod go.sum ./
+#10 DONE 0.1s
+
+#11 [ 5/13] RUN go mod download
+#11 DONE 5.2s
+
+#12 [ 6/13] COPY ./cmd ./cmd
+#12 DONE 0.1s
+
+#13 [ 7/13] COPY ./internal ./internal
+#13 DONE 0.6s
+
+#14 [ 8/13] COPY ./pkg ./pkg
+#14 DONE 0.1s
+
+#15 [ 9/13] RUN mkdir /slowpoke
+#15 DONE 0.3s
+
+#16 [10/13] COPY ./slowpoke/poker /slowpoke/poker
+#16 DONE 0.1s
+
+#17 [11/13] RUN echo "compiling poker fa71b5e" &&     gcc /slowpoke/poker/poker.c /slowpoke/poker/net_hold.c /slowpoke/poker/node_hold.c -O2 -o /usr/bin/poker
+#17 0.343 compiling poker fa71b5e
+#17 DONE 0.7s
+
+#18 [12/13] RUN mkdir -p /app/bin &&     for d in /app/cmd/mutex/*; do         if [ -d "$d" ]; then             APP_NAME=$(basename "$d");             echo "Building $APP_NAME";             CGO_ENABLED=1 GOOS=linux go build -tags k8s,node1 -o /app/bin/${APP_NAME} "$d/.";         fi     done
+#18 0.337 Building service1
+#18 94.08 Building service2
+#18 DONE 96.6s
+
+#19 exporting to image
+#19 exporting layers
+#19 exporting layers 25.9s done
+#19 exporting manifest sha256:1849290aca0e892c79a93418e29b773c068df76811962895ab4d4ecb1aac3b71 done
+#19 exporting config sha256:91413db532fbf505eae8b201c3e27cfa20bafc361eb1cc979f4fb4f9973d4cb4 done
+#19 exporting attestation manifest sha256:db5564d62dd193baf2bbc65a46d778a56f7d6e11fd474e90760c1e97c52a40b5 0.0s done
+#19 exporting manifest list sha256:101368749fbbf551aa8c99189360acd515e059c773669945abf60ae46f0ea833 done
+#19 naming to docker.io/gvafram3/slowpoke:mutex-netpoke-fa71b5e done
+#19 unpacking to docker.io/gvafram3/slowpoke:mutex-netpoke-fa71b5e
+#19 unpacking to docker.io/gvafram3/slowpoke:mutex-netpoke-fa71b5e 9.2s done
+#19 DONE 35.2s
+
+ [33m5 warnings found (use docker --debug to expand):
+[0m - UndefinedVar: Usage of undefined variable '$APP_NAME' (line 37)
+ - UndefinedVar: Usage of undefined variable '$APP_NAMESPACE' (line 38)
+ - UndefinedVar: Usage of undefined variable '$NODE_IDX' (line 39)
+ - UndefinedVar: Usage of undefined variable '$CM_ENABLED' (line 40)
+ - UndefinedVar: Usage of undefined variable '$EXPIRATION_TTL' (line 41)
+EXIT=0
+The push refers to repository [docker.io/gvafram3/slowpoke]
+aa6e7f3ded59: Waiting
+44136fa355b3: Waiting
+8d47e6a35bd5: Waiting
+e2de96513ba9: Waiting
+aa6e7f3ded59: Waiting
+44136fa355b3: Waiting
+8d47e6a35bd5: Waiting
+e2de96513ba9: Waiting
+aa6e7f3ded59: Waiting
+44136fa355b3: Waiting
+8d47e6a35bd5: Waiting
+e2de96513ba9: Waiting
+aa6e7f3ded59: Waiting
+44136fa355b3: Waiting
+8d47e6a35bd5: Waiting
+e2de96513ba9: Waiting
+aa6e7f3ded59: Waiting
+44136fa355b3: Waiting
+8d47e6a35bd5: Waiting
+e2de96513ba9: Waiting
+aa6e7f3ded59: Waiting
+44136fa355b3: Waiting
+8d47e6a35bd5: Waiting
+e2de96513ba9: Waiting
+44136fa355b3: Waiting
+8d47e6a35bd5: Waiting
+e2de96513ba9: Waiting
+aa6e7f3ded59: Waiting
+e2de96513ba9: Waiting
+ef1dbfdbb5d5: Waiting
+1e707d1be9b7: Waiting
+aa6e7f3ded59: Layer already exists
+44136fa355b3: Already exists
+8d47e6a35bd5: Waiting
+8d47e6a35bd5: Waiting
+e2de96513ba9: Layer already exists
+ef1dbfdbb5d5: Waiting
+1e707d1be9b7: Waiting
+4f4fb700ef54: Waiting
+8d47e6a35bd5: Waiting
+4a68484d9a7c: Waiting
+ef1dbfdbb5d5: Layer already exists
+1e707d1be9b7: Layer already exists
+3ee6b6451c0a: Waiting
+4f4fb700ef54: Layer already exists
+2f1f3271b84f: Waiting
+4a68484d9a7c: Waiting
+3ee6b6451c0a: Waiting
+2f1f3271b84f: Waiting
+3ee6b6451c0a: Waiting
+2f1f3271b84f: Waiting
+4a68484d9a7c: Waiting
+3ee6b6451c0a: Waiting
+4a68484d9a7c: Waiting
+8d1973aa92c2: Waiting
+8d47e6a35bd5: Pushed
+8d1973aa92c2: Waiting
+f931a8ef510f: Waiting
+8d1973aa92c2: Waiting
+f931a8ef510f: Waiting
+4a68484d9a7c: Pushed
+aabb069f522e: Waiting
+7261b290e8ea: Waiting
+3ee6b6451c0a: Pushed
+8d1973aa92c2: Waiting
+f931a8ef510f: Waiting
+aabb069f522e: Waiting
+7261b290e8ea: Waiting
+aabb069f522e: Waiting
+7261b290e8ea: Waiting
+7261b290e8ea: Waiting
+aabb069f522e: Waiting
+f931a8ef510f: Pushed
+987117270739: Waiting
+987117270739: Waiting
+987117270739: Waiting
+7261b290e8ea: Pushed
+5384890c588f: Waiting
+5384890c588f: Waiting
+5384890c588f: Waiting
+987117270739: Pushed
+8c03d2f88501: Waiting
+8c03d2f88501: Waiting
+5384890c588f: Pushed
+813aff8dacb8: Waiting
+8c03d2f88501: Waiting
+813aff8dacb8: Waiting
+8c03d2f88501: Waiting
+813aff8dacb8: Waiting
+aabb069f522e: Pushed
+8c03d2f88501: Pushed
+8d1973aa92c2: Pushed
+2f1f3271b84f: Pushed
+813aff8dacb8: Pushed
+mutex-netpoke-fa71b5e: digest: sha256:101368749fbbf551aa8c99189360acd515e059c773669945abf60ae46f0ea833 size: 856
