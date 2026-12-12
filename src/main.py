@@ -125,6 +125,9 @@ class Runner:
         processing_time = copy.deepcopy(self.baseline_service_processing_time)
         processing_time_diff = self.target_processing_time_range[1]-self.target_processing_time_range[0]
         processing_time_range = list(range(self.target_processing_time_range[0], int(self.target_processing_time_range[1]), int(processing_time_diff//self.target_num_exp)))[:self.target_num_exp]
+        # Amendment 3 P3: SLOWPOKE_LEVELS="400,560,760" replaces the evenly spaced levels with an explicit list (unset = unchanged)
+        if os.environ.get("SLOWPOKE_LEVELS"):
+            processing_time_range = [int(x) for x in os.environ["SLOWPOKE_LEVELS"].split(",")]
         print(f"[test.py] Actual processing time range: {processing_time_range}")
 
         # baseline
