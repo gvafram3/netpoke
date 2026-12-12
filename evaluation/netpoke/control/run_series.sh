@@ -11,7 +11,7 @@
 # Start it inside screen on the control node; watch it from the other window with ./cluster/watch.sh
 REPS="${1:?repetitions}"; shift; [ $# -ge 1 ] || { echo "give at least one label:yamls-dir"; exit 1; }
 START=$(date +%s); mkdir -p "$HOME/results"
-for rep in $(seq 1 "$REPS"); do
+for rep in $(seq "${REP_START:-1}" "$REPS"); do   # REP_START (default 1) lets a stopped series resume inside a repetition: REP_START=5 with REPS=5 runs repetition 5 only
   # arm order is shuffled afresh for every repetition (analysis plan: randomised order); the order used is printed and kept in the console log
   ORDER=$(printf '%s\n' "$@" | shuf); echo "[series] rep$rep order: $(echo $ORDER)"
   for spec in $ORDER; do
@@ -19,6 +19,8 @@ for rep in $(seq 1 "$REPS"); do
     NETEM=""; [ "$cond" = n2 ] && NETEM="delay 5ms 2ms distribution normal"   # 5th field "n2" = second network condition (declared, not tuned)
     # tripwire watchdog (watchdog.sh): a hard flag means the harness is unhealthy -> do not start another arm
     if [ -f "$HOME/results/STOP_FLAG" ]; then echo "[series] STOP_FLAG present -> not starting $label rep$rep. Reasons:"; cat "$HOME/results/STOP_FLAG"; exit 1; fi
+    # never overwrite an existing log (run_arm.sh writes with ">"): a finished or flagged arm is moved aside by hand first
+    if [ -s "$HOME/results/${label}_rep${rep}.log" ]; then echo "[series] $HOME/results/${label}_rep${rep}.log already exists -> refusing to overwrite it. Move it aside first."; exit 1; fi
     echo "${cap:-off}" > "$HOME/results/.expected_cap"   # what the watchdog should find on worker2's NIC during this arm
     if [ -n "$cap" ]; then
       NETCAP_NETEM="$NETEM" NETCAP_BURST="${NETCAP_BURST:-64000}" "$HOME/kit/control/ctl_netcap.sh" "$cap" $queue > "$HOME/results/${label}_rep${rep}.cap.txt" 2>&1 \
