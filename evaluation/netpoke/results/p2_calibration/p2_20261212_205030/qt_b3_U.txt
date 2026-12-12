@@ -1,0 +1,5 @@
+yamls=yamls-freeze   (ground truth, no freezing)   wrk 8 threads, 512 connections, 20s   evidence: /home/ubuntu/results/quick_tput/20261212_210512_yamls-freeze
+TARGET us      THROUGHPUT   NOTES
+760            1625.56 req/s   
+400            2395.01 req/s   
+evidence saved in /home/ubuntu/results/quick_tput/20261212_210512_yamls-freeze

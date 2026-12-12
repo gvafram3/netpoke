@@ -1,0 +1,17 @@
+P2 RESULT (ground truth, fq_codel behind the open tbf gate, burst 64000; req/s from wrk, 20 s)
+     U 760 us: runs 1630.2 1625.6  mean 1627.9   (WARNING: 2 valid runs, declared 3)
+     U 400 us: runs 2318.2 2356.2 2395.0  mean 2356.5 
+   150 760 us: runs 1504.8 1550.8  mean 1527.8 
+   150 400 us: runs 1804.1 1784.4  mean 1794.2 
+   175 760 us: runs 1591.6 1583.9  mean 1587.7 
+   175 400 us: runs 1956.7 1896.0  mean 1926.4 
+   200 760 us: runs 1591.4 1614.2  mean 1602.8 
+   200 400 us: runs 2021.5 2006.4  mean 2014.0 
+FAILED points: [('U', '760', '1')]
+
+  CAP   ratio 760 (rule a: >= 0.97)   ratio 400 (rule b: <= 0.85)   verdict
+  150   0.9385 FAIL                   0.7614 pass                   fails
+  175   0.9753 pass                   0.8175 pass                   PASSES
+  200   0.9846 pass                   0.8546 FAIL                   fails
+
+Candidates passing both rules: 175

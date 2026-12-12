@@ -1,0 +1,45 @@
+20:50:30 P2 start -> /home/ubuntu/results/p2_20261212_205030
+20:50:31 block 1 setting U: cap set: 10000 Mbit/s, burst 64000 B, bottleneck queue: tbf gate (open: 10gbit burst 64000) -> fq_codel
+20:51:34    U 760 us: FAILED req/s loy failed - see /home/ubuntu/results/quick_tput/20261212_205031_yamls-freeze/pt760/deploy.log
+20:51:34    U 400 us: 2318.23 req/s 
+evidence saved in /home/ubuntu/results/quick_tput/20261212_205031_yamls-freeze
+20:51:35 block 1 setting 150: cap set: 150 Mbit/s, burst 64000 B, bottleneck queue: tbf gate (open: 10gbit burst 64000) -> fq_codel
+20:53:31    150 760 us: 1504.85 req/s 
+20:53:31    150 400 us: 1804.06 req/s 
+evidence saved in /home/ubuntu/results/quick_tput/20261212_205135_yamls-freeze
+20:53:32 block 1 setting 175: cap set: 175 Mbit/s, burst 64000 B, bottleneck queue: tbf gate (open: 10gbit burst 64000) -> fq_codel
+20:55:26    175 760 us: 1591.60 req/s 
+20:55:26    175 400 us: 1956.73 req/s 
+evidence saved in /home/ubuntu/results/quick_tput/20261212_205332_yamls-freeze
+20:55:27 block 1 setting 200: cap set: 200 Mbit/s, burst 64000 B, bottleneck queue: tbf gate (open: 10gbit burst 64000) -> fq_codel
+20:57:23    200 760 us: 1591.42 req/s 
+20:57:23    200 400 us: 2021.52 req/s 
+evidence saved in /home/ubuntu/results/quick_tput/20261212_205527_yamls-freeze
+20:57:24 block 2 setting 200: cap set: 200 Mbit/s, burst 64000 B, bottleneck queue: tbf gate (open: 10gbit burst 64000) -> fq_codel
+20:59:19    200 760 us: 1614.19 req/s 
+20:59:19    200 400 us: 2006.42 req/s 
+evidence saved in /home/ubuntu/results/quick_tput/20261212_205724_yamls-freeze
+20:59:20 block 2 setting 175: cap set: 175 Mbit/s, burst 64000 B, bottleneck queue: tbf gate (open: 10gbit burst 64000) -> fq_codel
+21:01:16    175 760 us: 1583.88 req/s 
+21:01:16    175 400 us: 1896.04 req/s 
+evidence saved in /home/ubuntu/results/quick_tput/20261212_205920_yamls-freeze
+21:01:17 block 2 setting 150: cap set: 150 Mbit/s, burst 64000 B, bottleneck queue: tbf gate (open: 10gbit burst 64000) -> fq_codel
+21:03:13    150 760 us: 1550.79 req/s 
+21:03:13    150 400 us: 1784.43 req/s 
+evidence saved in /home/ubuntu/results/quick_tput/20261212_210117_yamls-freeze
+21:03:14 block 2 setting U: cap set: 10000 Mbit/s, burst 64000 B, bottleneck queue: tbf gate (open: 10gbit burst 64000) -> fq_codel
+21:05:11    U 760 us: 1630.21 req/s 
+21:05:11    U 400 us: 2356.23 req/s 
+evidence saved in /home/ubuntu/results/quick_tput/20261212_210314_yamls-freeze
+21:05:12 block 3 setting U: cap set: 10000 Mbit/s, burst 64000 B, bottleneck queue: tbf gate (open: 10gbit burst 64000) -> fq_codel
+21:07:09    U 760 us: 1625.56 req/s 
+21:07:09    U 400 us: 2395.01 req/s 
+evidence saved in /home/ubuntu/results/quick_tput/20261212_210512_yamls-freeze
+cap removed
+21:07:10 cap removed
+21:07:10 P2 done
+21:07:16 replacement step: 1 FAILED point(s) in the original schedule
+21:07:17 replacement for block 1 U 760 us: cap set: 10000 Mbit/s, burst 64000 B, bottleneck queue: tbf gate (open: 10gbit burst 64000) -> fq_codel
+21:08:09    R U 760 us: 1632.23 req/s 
+cap removed
+21:08:10 replacement step done (cap removed, service pods deleted)

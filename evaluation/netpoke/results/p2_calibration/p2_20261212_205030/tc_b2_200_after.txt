@@ -1,0 +1,35 @@
+qdisc htb 1: root refcnt 3 r2q 10 default 0x20 direct_packets_stat 3 direct_qlen 1000
+ Sent 699700470 bytes 739310 pkt (dropped 3317, overlimits 214270 requeues 31) 
+ backlog 0b 0p requeues 31
+qdisc fq_codel 30: parent 10:1 limit 10240p flows 1024 quantum 9015 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64 
+ Sent 699411665 bytes 738586 pkt (dropped 3317, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+  maxpacket 9010 drop_overlimit 0 new_flow_count 114674 ecn_mark 0
+  new_flows_len 0 old_flows_len 1
+qdisc tbf 10: parent 1:10 rate 10Gbit burst 63920b limit 10Kb 
+ Sent 699411665 bytes 738586 pkt (dropped 3317, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+class htb 1:10 parent 1:1 leaf 10: prio 0 rate 200Mbit ceil 200Mbit burst 64000b cburst 64000b 
+ Sent 699411665 bytes 738586 pkt (dropped 0, overlimits 106936 requeues 0) 
+ backlog 0b 0p requeues 0
+ lended: 305010 borrowed: 0 giants: 0
+ tokens: -10 ctokens: -10
+
+class htb 1:1 root rate 10Gbit ceil 10Gbit burst 1680b cburst 1680b 
+ Sent 699700834 bytes 739308 pkt (dropped 0, overlimits 107310 requeues 0) 
+ backlog 0b 0p requeues 0
+ lended: 0 borrowed: 0 giants: 0
+ tokens: 11 ctokens: 11
+
+class htb 1:20 parent 1:1 prio 0 rate 9Gbit ceil 10Gbit burst 1656b cburst 1680b 
+ Sent 289169 bytes 722 pkt (dropped 0, overlimits 24 requeues 0) 
+ backlog 0b 0p requeues 0
+ lended: 714 borrowed: 0 giants: 0
+ tokens: 12 ctokens: 11
+
+class fq_codel 30:60 parent 30: 
+ (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+  deficit 6564 count 1 lastcount 1 ldelay 43.7ms
+class tbf 10:1 parent 10: leaf 30: 
+
