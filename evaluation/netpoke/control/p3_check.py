@@ -3,6 +3,7 @@
 
   p3_check.py HELPER_LOG PODLOG_DIR [EXTRA_POD_LOG ...]
 
+Pod logs of another arm's terminating pod are excluded and listed (see below).
 Each saved service2 log (one file = one pod life, from save_pod_logs.sh, plus e.g. the leak session's pod log) is checked with
 check_nodehold.py in the window [first uptime_s in that log - 0.01 s, last uptime_s + 0.01 s] with --tol 0 (whole pod life: exact
 counts, the approved rule). A pod log that does not start with Poker's first line ('FIFO created') is incomplete and counts as not
@@ -20,6 +21,23 @@ CHK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_nodehold.p
 UP = re.compile(r"uptime_s=([0-9.]+)")
 files = sorted(f for f in glob.glob(os.path.join(pdir, "*.log"))) + extra
 if not files: print(f"NO pod logs in {pdir}"); sys.exit(1)
+# A pod of the PREVIOUS arm can still be terminating when this arm's first step saves pod logs (seen in P3, 2026-12-12: pf20_holdA's
+# last pod saved again 5 s later as fqc_holdAB's first 'pre-redeploy' log). Such a log is EXCLUDED, and listed, only when the same pod
+# name was also saved as an 'arm-end' log in ANOTHER folder next to PODLOG_DIR (i.e. it belongs to another arm). Nothing else is excluded.
+NAME = re.compile(r"^\d{8}T\d{6}Z_(.+?)_(service2-[a-z0-9-]+)\.log$")
+other_armend = set()
+for d in glob.glob(os.path.join(os.path.dirname(os.path.abspath(pdir.rstrip("/"))), "*")):
+    if os.path.abspath(d) == os.path.abspath(pdir.rstrip("/")) or not os.path.isdir(d): continue
+    for g in glob.glob(os.path.join(d, "*.log")):
+        m = NAME.match(os.path.basename(g))
+        if m and m.group(1) == "arm-end": other_armend.add((m.group(2), os.path.basename(d)))
+kept = []
+for f in files:
+    m = NAME.match(os.path.basename(f))
+    hit = [d for n, d in other_armend if m and n == m.group(2)] if f not in extra else []
+    if hit: print(f"{os.path.basename(f)}: EXCLUDED (previous arm's pod: also saved as the arm-end log of {hit[0]})")
+    else: kept.append(f)
+files = kept
 nvalid = nclean = npause = tot_pauses = 0; flags = 0
 for f in files:
     lines = open(f, errors="replace").read().splitlines()

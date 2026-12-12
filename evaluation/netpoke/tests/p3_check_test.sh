@@ -1,6 +1,6 @@
 #!/bin/bash
 # Known-answer test of control/p3_check.py with synthetic logs in the real Poker/hook/helper formats (poker.c, node_hold.c,
-# netpoke_noded.c). Expected: good -> exit 0; extra_hold, failed_nopause, missing_hold, lost_start -> exit 1.
+# netpoke_noded.c). Expected: good, stray_prev_arm -> exit 0; extra_hold, failed_nopause, missing_hold, lost_start, stray_unmatched -> exit 1.
 #   tests/p3_check_test.sh WORKDIR (must not exist)
 CHK="$(cd "$(dirname "$0")/../control" && pwd)/p3_check.py"
 W="${1:?empty work dir}"; [ -e "$W" ] && { echo "$W exists"; exit 1; }; mkdir -p "$W"; cd "$W" || exit 1
@@ -27,11 +27,21 @@ case("extra_hold", lambda a,b,c,H:(a,b,c,H+["noded: uptime_s=300.0 hold client=3
 case("failed_nopause", lambda a,b,c,H:(a+["nodehold: FAILED connect x at start (No such file); will retry at every pause"],b,c,H))
 case("missing_hold", lambda a,b,c,H:(a,b,c,[l for l in H if "uptime_s=200.10003" not in l]))
 case("lost_start", lambda a,b,c,H:(a,b[1:],c,H))
+# previous arm's terminating pod filed into this arm's folder (real P3 event, 2026-12-12): excluded only if it is another arm's arm-end log
+stray = ["FIFO created"] + [f"poker: pause_{k} uptime_s={10+i*0.1+(0.02 if k == 'end' else 0):.3f}" for i in range(20) for k in ("start", "end")]
+for name, armend in (("stray_prev_arm", True), ("stray_unmatched", False)):
+    os.makedirs(f"{name}/podlogs/prevarm"); os.makedirs(f"{name}/podlogs/thisarm")
+    if armend: open(f"{name}/podlogs/prevarm/20261212T223610Z_arm-end_service2-84d98f9dc5-gkzdp.log", "w").write("\n".join(stray) + "\n")
+    open(f"{name}/podlogs/thisarm/20261212T223615Z_pre-redeploy_service2-84d98f9dc5-gkzdp.log", "w").write("\n".join(stray) + "\n")
+    p1, h1 = life(100, 5, 1)
+    open(f"{name}/podlogs/thisarm/20261212T223911Z_pre-redeploy_service2-674b59fc69-9pjt2.log", "w").write("\n".join(p1) + "\n")
+    open(f"{name}/helper.log", "w").write("\n".join(["noded: uptime_s=50.0 ready"] + h1) + "\n")
 EOF
 pass=0
-for c in good:0 extra_hold:1 failed_nopause:1 missing_hold:1 lost_start:1; do
-  n=${c%%:*}; want=${c##*:}; python3 "$CHK" $n/helper.log $n/pods > $n/out.txt; got=$?
+for c in good:0 extra_hold:1 failed_nopause:1 missing_hold:1 lost_start:1 stray_prev_arm:0 stray_unmatched:1; do
+  n=${c%%:*}; want=${c##*:}; d=$n/pods; [ -d $n/podlogs ] && d=$n/podlogs/thisarm
+  python3 "$CHK" $n/helper.log $d > $n/out.txt; got=$?
   [ $got = $want ] && { r=PASS; pass=$((pass+1)); } || r=FAIL
   echo "$r $n (exit $got, expected $want): $(tail -1 $n/out.txt)"
 done
-echo "$pass/5 passed"; [ $pass = 5 ]
+echo "$pass/7 passed"; grep -h EXCLUDED */out.txt | sed "s/^/   /"; [ $pass = 7 ]

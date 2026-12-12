@@ -3,4 +3,7 @@ PASS extra_hold (exit 1, expected 1): SUMMARY pod lives: 3; with pauses 2: VALID
 PASS failed_nopause (exit 1, expected 1): SUMMARY pod lives: 3; with pauses 2: VALID 2, not valid 0; without pauses 1: clean 0, not clean or not verifiable 1; report lines with FLAG: 0
 PASS missing_hold (exit 1, expected 1): SUMMARY pod lives: 3; with pauses 2: VALID 1, not valid 1; without pauses 1: clean 1, not clean or not verifiable 0; report lines with FLAG: 0
 PASS lost_start (exit 1, expected 1): SUMMARY pod lives: 3; with pauses 1: VALID 1, not valid 0; without pauses 2: clean 1, not clean or not verifiable 1; report lines with FLAG: 0
-5/5 passed
+PASS stray_prev_arm (exit 0, expected 0): SUMMARY pod lives: 1; with pauses 1: VALID 1, not valid 0; without pauses 0: clean 0, not clean or not verifiable 0; report lines with FLAG: 0
+PASS stray_unmatched (exit 1, expected 1): SUMMARY pod lives: 2; with pauses 2: VALID 1, not valid 1; without pauses 0: clean 0, not clean or not verifiable 0; report lines with FLAG: 0
+7/7 passed
+   20261212T223615Z_pre-redeploy_service2-84d98f9dc5-gkzdp.log: EXCLUDED (previous arm's pod: also saved as the arm-end log of prevarm)
