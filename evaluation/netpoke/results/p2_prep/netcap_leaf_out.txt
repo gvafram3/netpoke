@@ -1,0 +1,55 @@
+== T1 unset NETCAP_LEAF: new script = old script (structure and printed text)
+PASS unset, ' 175 fq_codel': identical (cap set: 175 Mbit/s, bottleneck queue: fq_codel)
+PASS unset, ' 175 pfifo limit 20': identical (cap set: 175 Mbit/s, bottleneck queue: pfifo limit 20)
+PASS unset, 'NETCAP_BURST=64000 230 pfifo limit 1000': identical (cap set: 230 Mbit/s, burst 64000 B, bottleneck queue: pfifo limit 1000)
+PASS unset, 'NETCAP_BURST=64000 NETCAP_NETEM='delay 5ms 2ms distribution normal' 230 fq_codel': identical (cap set: 230 Mbit/s, burst 64000 B, bottleneck queue: fq_codel, netem: delay 5ms 2ms distribution normal)
+PASS unset, 'show': identical output and result
+PASS unset, 'off': identical output and result
+== T2 gate
+   cap set: 175 Mbit/s, burst 64000 B, bottleneck queue: tbf gate (open: 10gbit burst 64000) -> fq_codel
+   qdisc fq_codel 30: parent 10:1 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64 
+   qdisc tbf 10: parent 1:10 rate 10Gbit burst 63920b limit 10Kb 
+PASS gate: tbf 10: (10Gbit, burst 64000 shown by tc as 63920b, limit 10240) under 1:10 with fq_codel 30: below
+PASS gate: UDP 6784 passes the open gate (0 -> 11082366 bytes)
+   helper log: start dev=nc0 parent=1:10 leaf=10: kind=tbf open: rate_Bps=1250000000 limit=10240 buffer_ticks=799 mtu_ticks=0|B closed client=1 why=hold took_ns=24191|B open client=1 why=release closed_ms=237.578 took_ns=19529|
+   closed-line qdisc tbf 10: parent 1:10 rate 8Kbit burst 1600b lat 8.64s 
+   while held: sent 11082366->11083608 backlog 0->23598; after release: sent 11107206 backlog 0
+PASS tbfgate: helper found the leaf; while held packets waited in it and none passed; after release they drained; leaf identical after the helper exits
+== T3 plug 30280
+   cap set: 175 Mbit/s, burst 64000 B, bottleneck queue: plug FIFO limit 30280 B (released)
+   qdisc plug 10: parent 1:10 
+PASS plug 30280: plug 10: under 1:10
+PASS plug 30280: released, UDP 6784 passes (0 -> 11030202 bytes)
+PASS plug 30280: nothing stuck in the plug (backlog 0b)
+   helper log: start dev=nc0 parent=1:10 leaf=10: kind=plug (assumed open, as the cap script leaves it: release_indefinite)|B closed client=1 why=hold took_ns=23512|B open client=1 why=release closed_ms=235.190 took_ns=85768|
+   closed-line qdisc plug 10: parent 1:10 
+   while held: sent 11030202->11030202 backlog 0->24840; after release: sent 11055042 backlog 0
+PASS plug: helper found the leaf; while held packets waited in it and none passed; after release they drained; leaf identical after the helper exits
+== T3 plug 1514000
+   cap set: 175 Mbit/s, burst 64000 B, bottleneck queue: plug FIFO limit 1514000 B (released)
+   qdisc plug 10: parent 1:10 
+PASS plug 1514000: plug 10: under 1:10
+PASS plug 1514000: released, UDP 6784 passes (0 -> 11099754 bytes)
+PASS plug 1514000: nothing stuck in the plug (backlog 0b)
+   helper log: start dev=nc0 parent=1:10 leaf=10: kind=plug (assumed open, as the cap script leaves it: release_indefinite)|B closed client=1 why=hold took_ns=23505|B open client=1 why=release closed_ms=234.689 took_ns=86570|
+   closed-line qdisc plug 10: parent 1:10 
+   while held: sent 11099754->11099754 backlog 0->24840; after release: sent 11124594 backlog 0
+PASS plug: helper found the leaf; while held packets waited in it and none passed; after release they drained; leaf identical after the helper exits
+== T4 gate under N2 netem
+   cap set: 230 Mbit/s, burst 64000 B, bottleneck queue: tbf gate (open: 10gbit burst 64000) -> fq_codel, netem: delay 5ms 2ms distribution normal
+PASS N2 + gate: netem root, gate under 1:10
+PASS N2 + gate: traffic passes
+   helper log: start dev=nc0 parent=1:10 leaf=10: kind=tbf open: rate_Bps=1250000000 limit=10240 buffer_ticks=799 mtu_ticks=0|B closed client=1 why=hold took_ns=26202|B open client=1 why=release closed_ms=234.457 took_ns=20051|
+   closed-line qdisc tbf 10: parent 1:10 rate 8Kbit burst 1600b lat 8.64s 
+   while held: sent 16009380->16010622 backlog 0->23598; after release: sent 16034220 backlog 0
+PASS tbfgate: helper found the leaf; while held packets waited in it and none passed; after release they drained; leaf identical after the helper exits
+== T5 refusals (each must exit 1 and leave the existing structure untouched)
+PASS refused 'NETCAP_LEAF=gate 175 pfifo limit 20': NETCAP_LEAF=gate needs the queue fq_codel (got: pfifo limit 20)
+PASS refused 'NETCAP_LEAF=plug 175': NETCAP_LEAF=plug needs NETCAP_PLUG_BYTES=30280 or 1514000
+PASS refused 'NETCAP_LEAF=plug NETCAP_PLUG_BYTES=5000 175': NETCAP_LEAF=plug needs NETCAP_PLUG_BYTES=30280 or 1514000
+PASS refused 'NETCAP_LEAF=plug NETCAP_PLUG_BYTES=30280 175 pfifo limit 20': NETCAP_LEAF=plug takes no queue argument (got: pfifo limit 20)
+PASS refused 'NETCAP_LEAF=bogus 175': NETCAP_LEAF must be unset, gate or plug
+== T6 off and show work with the variables set
+PASS show with NETCAP_LEAF=plug and no bytes: works (1 line)
+PASS off with NETCAP_LEAF=plug: 'cap removed', cap gone
+SUMMARY 27 passed, 0 failed
