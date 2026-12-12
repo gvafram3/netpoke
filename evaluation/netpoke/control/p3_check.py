@@ -6,8 +6,8 @@
 Pod logs of another arm's terminating pod are excluded and listed (see below).
 Each saved service2 log (one file = one pod life, from save_pod_logs.sh, plus e.g. the leak session's pod log) is checked with
 check_nodehold.py in the window [first uptime_s in that log - 0.01 s, last uptime_s + 0.01 s] with --tol 0 (whole pod life: exact
-counts, the approved rule). A pod log that does not start with Poker's first line ('FIFO created') is incomplete and counts as not
-verifiable. Prints one line per pod life (counts, VALID/INVALID, close-time and hold-vs-pause reports) and a summary.
+counts, the approved rule). A pod log without Poker's first line ('FIFO created') before its first pause marker is incomplete and counts as
+not verifiable. Prints one line per pod life (counts, VALID/INVALID, close-time and hold-vs-pause reports) and a summary.
 Pod lives without any Poker pause (the baseline and ground-truth steps redeploy too) cannot be VALID by check_nodehold's rule
 ('no Poker pauses'); they are counted as NO-PAUSE-CLEAN when the helper also logged 0 holds and there are 0 FAIL / auto-release /
 disconnect-release / nodehold FAILED lines in their window, otherwise NO-PAUSE-NOT-CLEAN.
@@ -43,8 +43,12 @@ for f in files:
     lines = open(f, errors="replace").read().splitlines()
     ts = [float(m.group(1)) for l in lines for m in [UP.search(l)] if m and (l.startswith("poker:") or l.startswith("nodehold:"))]
     name = os.path.basename(f)
-    if not lines or lines[0] != "FIFO created":
-        print(f"{name}: NOT VERIFIABLE (log does not start with 'FIFO created': start lost)"); continue
+    # complete = Poker's start line 'FIFO created' (stdout) appears BEFORE the first pause marker. It need not be line 1: in hold pods the
+    # stderr lines 'netpoke: sch_plug ready' / 'nodehold: connected' can be merged in front of it (seen in P3, 2026-12-12). A log whose
+    # start was cut (e.g. by kubelet rotation) has no 'FIFO created' before its first pause, so it stays NOT VERIFIABLE.
+    first_pause = next((i for i, l in enumerate(lines) if l.startswith("poker: pause_start")), len(lines))
+    if "FIFO created" not in lines[:first_pause]:
+        print(f"{name}: NOT VERIFIABLE (no 'FIFO created' before the first pause marker: start lost)"); continue
     if not ts:   # no timed Poker line = no pause and no hold in this pod life (ground-truth / baseline steps)
         nf = sum("nodehold: FAILED" in l for l in lines)
         print(f"{name}: {'NO-PAUSE-CLEAN' if nf == 0 else 'NO-PAUSE-NOT-CLEAN'}   (no pause markers; nodehold FAILED lines: {nf})")
