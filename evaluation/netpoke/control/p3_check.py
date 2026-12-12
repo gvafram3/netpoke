@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Amendment 3 P3: point-B validity check for every pod life of one holdAB arm.
+
+  p3_check.py HELPER_LOG PODLOG_DIR [EXTRA_POD_LOG ...]
+
+Each saved service2 log (one file = one pod life, from save_pod_logs.sh, plus e.g. the leak session's pod log) is checked with
+check_nodehold.py in the window [first uptime_s in that log - 0.01 s, last uptime_s + 0.01 s] with --tol 0 (whole pod life: exact
+counts, the approved rule). A pod log that does not start with Poker's first line ('FIFO created') is incomplete and counts as not
+verifiable. Prints one line per pod life (counts, VALID/INVALID, close-time and hold-vs-pause reports) and a summary.
+Pod lives without any Poker pause (the baseline and ground-truth steps redeploy too) cannot be VALID by check_nodehold's rule
+('no Poker pauses'); they are counted as NO-PAUSE-CLEAN when the helper also logged 0 holds and there are 0 FAIL / auto-release /
+disconnect-release / nodehold FAILED lines in their window, otherwise NO-PAUSE-NOT-CLEAN.
+Arm-wide: the helper's total hold count must equal the total Poker pauses over all checked pod lives, and the helper log must hold no
+FAIL / WITHOUT-hold / auto-release / disconnect-release line.
+Exit 0 only if the arm-wide check is OK, every pod life with pauses is VALID, every pod life without pauses is NO-PAUSE-CLEAN, and at least one pod life paused."""
+import glob, os, re, subprocess, sys
+
+helper, pdir, extra = sys.argv[1], sys.argv[2], sys.argv[3:]
+CHK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_nodehold.py")
+UP = re.compile(r"uptime_s=([0-9.]+)")
+files = sorted(f for f in glob.glob(os.path.join(pdir, "*.log"))) + extra
+if not files: print(f"NO pod logs in {pdir}"); sys.exit(1)
+nvalid = nclean = npause = tot_pauses = 0; flags = 0
+for f in files:
+    lines = open(f, errors="replace").read().splitlines()
+    ts = [float(m.group(1)) for l in lines for m in [UP.search(l)] if m and (l.startswith("poker:") or l.startswith("nodehold:"))]
+    name = os.path.basename(f)
+    if not lines or lines[0] != "FIFO created":
+        print(f"{name}: NOT VERIFIABLE (log does not start with 'FIFO created': start lost)"); continue
+    if not ts:   # no timed Poker line = no pause and no hold in this pod life (ground-truth / baseline steps)
+        nf = sum("nodehold: FAILED" in l for l in lines)
+        print(f"{name}: {'NO-PAUSE-CLEAN' if nf == 0 else 'NO-PAUSE-NOT-CLEAN'}   (no pause markers; nodehold FAILED lines: {nf})")
+        nclean += nf == 0; continue
+    r = subprocess.run([sys.executable, CHK, "--helper-log", helper, "--poker-log", f, "--from", f"{min(ts) - 0.01:.6f}",
+                        "--to", f"{max(ts) + 0.01:.6f}", "--tol", "0"], capture_output=True, text=True)
+    out = r.stdout.strip().splitlines()
+    verdict = out[-1] if out else "NO OUTPUT " + r.stderr.strip()[:200]
+    counts = next((l for l in out if l.startswith("counts:")), "")
+    rep = [l.strip() for l in out if l.startswith("report") or l.strip().startswith("FLAG")]
+    cnt = dict((k, int(v)) for k, v in re.findall(r"(\w+)=(\d+)", counts))
+    if cnt and cnt.get("poker_pauses", 0) == 0:
+        bad = cnt.get("helper_holds", 0) + sum(cnt.get(k, 0) for k in ("helper_fail", "helper_auto", "helper_disc", "poker_failed"))
+        print(f"{name}: {'NO-PAUSE-CLEAN' if bad == 0 else 'NO-PAUSE-NOT-CLEAN'}   {counts}")
+        nclean += bad == 0; continue
+    npause += 1; tot_pauses += cnt.get("poker_pauses", 0)
+    print(f"{name}: {verdict}   holds={cnt.get('helper_holds', '?')} pauses={cnt.get('poker_pauses', '?')}")
+    for l in rep: print(f"     {l}")
+    if verdict == "VALID": nvalid += 1
+    flags += sum("FLAG" in l for l in rep)
+# arm-wide accounting: every helper hold must belong to a logged pause, and the helper log must have no failure line at all
+H = [l for l in open(helper, errors="replace").read().splitlines() if l.startswith("noded:")]
+h_holds = sum(" hold client=" in l and " dup " not in l for l in H)
+h_bad = sum(any(k in l for k in (" FAIL ", "WITHOUT hold", " auto-release ", " disconnect-release ")) for l in H)
+arm_ok = h_holds == tot_pauses and h_bad == 0
+print(f"ARM-WIDE helper holds {h_holds} vs Poker pauses {tot_pauses} (all pod lives checked); helper failure/auto/disconnect lines {h_bad}: "
+      f"{'OK' if arm_ok else 'NOT OK'}")
+nnp = len(files) - npause
+print(f"SUMMARY pod lives: {len(files)}; with pauses {npause}: VALID {nvalid}, not valid {npause - nvalid}; without pauses {nnp}: clean {nclean}, "
+      f"not clean or not verifiable {nnp - nclean}; report lines with FLAG: {flags}")
+sys.exit(0 if npause > 0 and nvalid == npause and nclean == nnp and arm_ok else 1)

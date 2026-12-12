@@ -1,0 +1,6 @@
+PASS good (exit 0, expected 0): SUMMARY pod lives: 3; with pauses 2: VALID 2, not valid 0; without pauses 1: clean 1, not clean or not verifiable 0; report lines with FLAG: 0
+PASS extra_hold (exit 1, expected 1): SUMMARY pod lives: 3; with pauses 2: VALID 2, not valid 0; without pauses 1: clean 1, not clean or not verifiable 0; report lines with FLAG: 0
+PASS failed_nopause (exit 1, expected 1): SUMMARY pod lives: 3; with pauses 2: VALID 2, not valid 0; without pauses 1: clean 0, not clean or not verifiable 1; report lines with FLAG: 0
+PASS missing_hold (exit 1, expected 1): SUMMARY pod lives: 3; with pauses 2: VALID 1, not valid 1; without pauses 1: clean 1, not clean or not verifiable 0; report lines with FLAG: 0
+PASS lost_start (exit 1, expected 1): SUMMARY pod lives: 3; with pauses 1: VALID 1, not valid 0; without pauses 2: clean 1, not clean or not verifiable 1; report lines with FLAG: 0
+5/5 passed
