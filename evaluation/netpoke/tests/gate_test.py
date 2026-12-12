@@ -129,11 +129,22 @@ for g in pgids:
     except Exception: pass
 sink.kill()
 bq = qstat("vq0"); pq = qstat("vp1", "ip netns exec pod ") if HOLD != "0" else ""
-drops = lambda out: sum(int(x) for x in re.findall(r"dropped (\d+)", out))
+def layers(out):
+    """[(kind, handle, sent_pkts, dropped)] for every qdisc layer in a 'tc -s qdisc show' output"""
+    return [(m.group(1), m.group(2), int(m.group(3)), int(m.group(4))) for m in
+            re.finditer(r"qdisc (\S+) (\S+:)[^\n]*\n\s*Sent \d+ bytes (\d+) pkt \(dropped (\d+)", out)]
+# A drop inside a child qdisc is ALSO counted by every parent above it (htb and tbf add the child's drop to their own counter),
+# so summing all layers counts one real drop 2 or 3 times. The real loss is the drop count of the queue that holds the data:
+LEAF = "30:" if MECH == "tbfgate" else "20:"
+Lb = layers(bq); leaf = [x for x in Lb if x[1] == LEAF]
+leaf_sent, leaf_drop = (leaf[0][2], leaf[0][3]) if leaf else (0, -1)
+leaf_rate = 100.0 * leaf_drop / (leaf_sent + leaf_drop) if leaf and (leaf_sent + leaf_drop) else float("nan")
+drops = lambda out: sum(x[3] for x in layers(out)[:1])   # the root/only qdisc of the pod (the plug): one layer, no double count
+QLABEL = f"plugfifo_{QBYTES}B" if MECH == "plugleaf" else QUEUE.replace(" ", "_")
 
 res = analyze(pkts, cycles, guard=GUARD); f = lambda q: " / ".join(f"{x:.1f}" for x in q)
 med = lambda v: st.median(v) if v else float("nan")
-print(f"\nMECH={MECH} HOLD={HOLD} QUEUE='{QUEUE}'{' QBYTES=%d' % QBYTES if MECH == 'plugleaf' else ''} RATE={RATE}Mbit NFLOW={NFLOW} pause={PAUSE_MS}ms cycles={CYCLES}")
+print(f"\nMECH={MECH} HOLD={HOLD} QUEUE='{QLABEL}'{' QBYTES=%d' % QBYTES if MECH == 'plugleaf' else ''} RATE={RATE}Mbit NFLOW={NFLOW} pause={PAUSE_MS}ms cycles={CYCLES}")
 print(f"overlapping windows: {res['overlaps']}   (must be 0)")
 print(f"bottleneck backlog just before each pause (median): {med(bl)/1000:.0f} kB   (deep queue = large; the data a pod-side hold cannot reach)")
 for k in ("pause", "placebo"):
@@ -142,11 +153,12 @@ print("expected: " + {"0": "SIGSTOP only - no known answer, shows the size of th
                       "A": "pod hold only - about 0 for a shallow queue, large for a deep one",
                       "AB": "TRUE leak 0 (pod hold + bottleneck held); anything clearly above 0 is a mechanism failure"}[HOLD])
 print("VERDICT:", verdict(res))
-print(f"drops: bottleneck qdiscs {drops(bq)}   pod plug {drops(pq) if pq else 'n/a'}")
+print("bottleneck layers (kind handle sent_pkts dropped; parents repeat their children's drops): " + "; ".join(f"{k} {h} {s} {d}" for k, h, s, d in Lb))
+print(f"REAL bottleneck loss = leaf {LEAF}: dropped {leaf_drop} of {leaf_sent + leaf_drop} packets ({leaf_rate:.3f}%)   pod plug dropped {drops(pq) if pq else 'n/a'}")
 print(f"first packet after release (median ms): {med(first_after):.2f}   toggle time median ms: " +
       ", ".join(f"{k} {med(v)*1000:.2f}" for k, v in tog.items() if v))
 print("RESULT mech=%s hold=%s queue=%s rate=%d nflow=%d pause_ms=%d seed=%d pause_agg=%.1f placebo_agg=%.1f pause_med=%.1f backlog_kB=%.0f "
-      "drops_b=%d drops_a=%s first_after_ms=%.2f overlaps=%d" % (MECH, HOLD, QUEUE.replace(" ", "_"), RATE, NFLOW, PAUSE_MS, SEED,
-      res['pause']['aggregate'], res['placebo']['aggregate'], res['pause']['quartiles'][2], med(bl) / 1000, drops(bq),
+      "leaf_drops=%d leaf_pkts=%d leaf_drop_pct=%.3f drops_a=%s first_after_ms=%.2f overlaps=%d" % (MECH, HOLD, QLABEL, RATE, NFLOW, PAUSE_MS, SEED,
+      res['pause']['aggregate'], res['placebo']['aggregate'], res['pause']['quartiles'][2], med(bl) / 1000, leaf_drop, leaf_sent + leaf_drop, leaf_rate,
       drops(pq) if pq else "NA", med(first_after), res['overlaps']))
 for c in ("ip netns del pod", "ip netns del peer", "ip link del vq0"): sh(c + " 2>/dev/null", check=False)
