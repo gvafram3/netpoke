@@ -6,6 +6,8 @@
 #   ctl_noded.sh fetch LOGNAME                print the helper log (from /var/log/netpoke/LOGNAME on worker2)
 #   ctl_noded.sh holdtest                     one H and one R over the socket from worker2's host; prints the leaf while held and after
 #   ctl_noded.sh status                       is a helper running?
+# NODED_PRIO=none|fifo50|nice-20 (start only; open item 2): run the helper under 'chrt -f 50' (SCHED_FIFO, priority 50) or 'nice -n -20';
+# the policy, priority and nice value read back from the running helper are printed. Unset = none = unchanged.
 # The binary is /usr/local/sbin/netpoke_noded on worker2 (static build of evaluation/netpoke/node/netpoke_noded.c). Socket:
 # /run/netpoke/noded.sock (the hold2 yamls mount /run/netpoke into the paused service). Only one helper may run.
 source ~/kit/control/ctl_lib.sh; ensure_hostshell || exit 1
@@ -13,12 +15,15 @@ CMD="${1:?start|stop|fetch|holdtest|status}"
 case "$CMD" in
   start)
     MODE="${2:?tbfgate|plug}"; LOGN="${3:?log name}"
+    case "${NODED_PRIO:-none}" in none) PRE="";; fifo50) PRE="chrt -f 50";; nice-20) PRE="nice -n -20";;
+      *) echo "NODED_PRIO must be none, fifo50 or nice-20 (not ${NODED_PRIO})"; exit 1;; esac
     H "mkdir -p /run/netpoke /var/log/netpoke
 if pgrep -x netpoke_noded >/dev/null; then echo 'a helper is already running:'; pgrep -ax netpoke_noded; exit 1; fi
 IF=\$(ip -o -4 route show to default | awk '{print \$5}'); L=/var/log/netpoke/$LOGN
-setsid nohup /usr/local/sbin/netpoke_noded --dev \$IF --mode $MODE --sock /run/netpoke/noded.sock --log \$L < /dev/null > /dev/null 2>&1 &
+setsid nohup $PRE /usr/local/sbin/netpoke_noded --dev \$IF --mode $MODE --sock /run/netpoke/noded.sock --log \$L < /dev/null > /dev/null 2>&1 &
 for i in \$(seq 50); do grep -q ' ready ' \$L 2>/dev/null && break; grep -q ' FATAL ' \$L 2>/dev/null && break; sleep 0.1; done
-if grep -q ' ready ' \$L 2>/dev/null; then grep -E ' start | ready ' \$L | sed 's/^/  /'; else echo 'helper did NOT start:'; cat \$L 2>/dev/null; exit 1; fi";;
+if grep -q ' ready ' \$L 2>/dev/null; then grep -E ' start | ready ' \$L | sed 's/^/  /'; else echo 'helper did NOT start:'; cat \$L 2>/dev/null; exit 1; fi
+P=\$(pgrep -x netpoke_noded); echo \"  priority (NODED_PRIO=${NODED_PRIO:-none}): \$(chrt -p \$P | tr '\\n' ' ') nice=\$(ps -o ni= -p \$P | tr -d ' ')\"";;
   stop)
     LOGN="${2:?log name}"
     H "L=/var/log/netpoke/$LOGN; pkill -TERM -x netpoke_noded; for i in \$(seq 100); do pgrep -x netpoke_noded >/dev/null || break; sleep 0.1; done
