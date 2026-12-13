@@ -2,7 +2,9 @@
 # Known-answer test of control/p3_stepcheck.py (open item 1, fix A) with synthetic run logs and service2 pod logs in the real formats
 # (main.py '[exp] step=' lines, run.sh override line, Poker/net_hold/node_hold lines, SLOWPOKE_DELAY_MICROS env line).
 #   tests/p3_stepcheck_test.sh            (makes a temp dir)
-CHK="$(cd "$(dirname "$0")/../control" && pwd)/p3_stepcheck.py"; W=$(mktemp -d); cd "$W" || exit 1
+# P3 attempt 3: every case runs with --arm-start 2026-12-13T09:00:00Z --known <case>/podlogs; index.tsv files come from p3_mkindex.py
+# (created 10:00 for every pod, 08:59 = before the arm start for the stray pods 'zzz' / 'yyy').
+CHK="$(cd "$(dirname "$0")/../control" && pwd)/p3_stepcheck.py"; MKI="$(cd "$(dirname "$0")" && pwd)/p3_mkindex.py"; W=$(mktemp -d); cd "$W" || exit 1
 python3 - <<'EOF'
 import os
 OV = "        [run.sh] deploying from /home/ubuntu/slowpoke/evaluation/mutex/yamls/nohold (SLOWPOKE_YAML_SUBDIR override)"
@@ -55,16 +57,36 @@ case("runlog_fix_inactive", "holdAB", [nh(), nh(), AB()], "[test.py] Running bas
 # previous arm's terminating pod (a slowdown pod with holds) filed first into this arm's folder: excluded as in p3_check.py
 case("stray_prev_arm", "freeze", [nh(), nh(), ("x", pod(200, 340)), nh(), ("x", pod(20, 360))])
 os.makedirs("stray_prev_arm/podlogs/prev")
-for d in ("stray_prev_arm/podlogs/prev/20261213T095900Z_arm-end_service2-zzz-zz.log", "stray_prev_arm/podlogs/arm/20261213T095905Z_pre-redeploy_service2-zzz-zz.log"):
+for d in ("stray_prev_arm/podlogs/prev/20261213T085900Z_arm-end_service2-zzz-zz.log", "stray_prev_arm/podlogs/arm/20261213T090005Z_pre-redeploy_service2-zzz-zz.log"):
     open(d, "w").write(pod(20, 300, A=True, B=True))
+# attempt 3: the same stray pod without an earlier saved copy (unmatched), and with a copy that differs -> both must fail
+case("stray_unmatched", "freeze", [nh(), nh(), ("x", pod(200, 340)), nh(), ("x", pod(20, 360))])
+open("stray_unmatched/podlogs/arm/20261213T090005Z_pre-redeploy_service2-zzz-zz.log", "w").write(pod(20, 300, A=True, B=True))
+case("stray_copy_differs", "freeze", [nh(), nh(), ("x", pod(200, 340)), nh(), ("x", pod(20, 360))])
+os.makedirs("stray_copy_differs/podlogs/prev")
+open("stray_copy_differs/podlogs/prev/20261213T085900Z_leak_service2-zzz-zz.log", "w").write(pod(20, 299, A=True, B=True))
+open("stray_copy_differs/podlogs/arm/20261213T090005Z_pre-redeploy_service2-zzz-zz.log", "w").write(pod(20, 300, A=True, B=True))
+# attempt 3: a capture-session ('leak') copy matches too
+case("stray_prev_capture", "freeze", [nh(), nh(), ("x", pod(200, 340)), nh(), ("x", pod(20, 360))])
+os.makedirs("stray_prev_capture/podlogs/prevleak")
+for d in ("stray_prev_capture/podlogs/prevleak/20261213T085900Z_leak_service2-yyy-yy.log", "stray_prev_capture/podlogs/arm/20261213T090005Z_pre-redeploy_service2-yyy-yy.log"):
+    open(d, "w").write(pod(200, 256, A=True))
 EOF
+for c in */; do python3 "$MKI" "$c" 2026-12-13T10:00:00Z zzz 2026-12-13T08:59:00Z; done
+python3 "$MKI" stray_prev_capture 2026-12-13T10:00:00Z yyy 2026-12-13T08:59:00Z
+# attempt 3: no creation time -> not attributable
+cp -r freeze_good no_created; sed -i 's/\t2026-12-13T10:00:00Z$/\t/' no_created/podlogs/arm/index.tsv
 pass=0; n=0
-for c in holdAB_good:0 holdA_good:0 freeze_good:0 stray_prev_arm:0 truth_with_A_hold:1 truth_with_B_hold:1 truth_no_pauses:1 slowdown_B_missing:1 \
+for c in holdAB_good:0 holdA_good:0 freeze_good:0 stray_prev_arm:0 stray_prev_capture:0 stray_unmatched:1 stray_copy_differs:1 no_created:1 truth_with_A_hold:1 truth_with_B_hold:1 truth_no_pauses:1 slowdown_B_missing:1 \
          slowdown_B_failed:1 holdA_slowdown_no_A:1 freeze_slowdown_with_A:1 no_delay_line:1 start_lost:1 runlog_truth_no_override:1 \
          runlog_slowdown_override:1 runlog_fix_inactive:1; do
   nm=${c%%:*}; want=${c##*:}; n=$((n+1))
-  python3 "$CHK" "$(cat $nm/kind)" $nm/run.log $nm/podlogs/arm > $nm/out.txt; got=$?
+  python3 "$CHK" --arm-start 2026-12-13T09:00:00Z --known $nm/podlogs "$(cat $nm/kind)" $nm/run.log $nm/podlogs/arm > $nm/out.txt; got=$?
   [ $got = $want ] && { r=PASS; pass=$((pass+1)); } || r=FAIL
   echo "$r $nm (exit $got, expected $want): $(tail -1 $nm/out.txt)"
 done
+# without --arm-start the checker refuses (exit 2)
+n=$((n+1)); python3 "$CHK" freeze freeze_good/run.log freeze_good/podlogs/arm > noarg.txt 2>&1; got=$?
+[ $got = 2 ] && { pass=$((pass+1)); r=PASS; } || r=FAIL; echo "$r no --arm-start (exit $got, expected 2): $(tail -1 noarg.txt)"
+grep -h "FOREIGN\|NOT ATTRIBUTABLE" */out.txt | sed 's/^/   /'
 echo "$pass/$n passed"; [ $pass = $n ]

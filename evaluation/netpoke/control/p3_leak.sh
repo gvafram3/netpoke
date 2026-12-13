@@ -6,12 +6,18 @@
 # packet tap sees egress after the qdisc), and (A) the paused pod's eth0. Poker's pause markers come from the pod log, which is
 # saved (save_pod_logs.sh, tag leak) so the point-B check can also use this pod life.
 # Declared check (b): the leak is computed ONLY if the saved pod log has pause markers (pause_start and pause_end both > 0);
-# otherwise it prints 'PAUSES: NONE' and exits 2. Exit 1 = the session could not run. Last line: 'SUMMARY ...'.
+# otherwise it prints 'PAUSES: NONE' and exits 2. Exit 1 = the session could not run. Result line: 'SUMMARY ...' (then the pod-wait line).
+# P3 attempt 3: on EVERY exit path the session deletes its deployments and waits until no service1/service2 pod is left
+# (wait_pods_gone.sh, 120 s); if pods are still there it says so and exits 3 (overrides 0/1/2), so nothing new starts on top of them.
 source ~/kit/control/ctl_lib.sh; readonly NS HP   # NS/HP name the worker2 host-shell pod; never reuse these names here
 ensure_hostshell || exit 1
 LABEL="${1:?label}"; YDIR="${2:?yamls dir}"; OUT="${3:?out dir}"; SECS="${4:-20}"; PT=400
 mkdir -p "$OUT"; R="$OUT/leak_result.txt"; : > "$R"
 say(){ echo "$*" | tee -a "$R"; }
+fin(){ rc=$?; trap - EXIT; kubectl delete deployment service1 service2 --ignore-not-found > /dev/null 2>&1
+       w=$(~/kit/control/wait_pods_gone.sh 120 "after the capture session $LABEL" 2>&1); wrc=$?; say "  $w"
+       [ $wrc -eq 0 ] || { say "PODS NOT GONE after the capture session (exit 3)"; exit 3; }; exit $rc; }
+trap fin EXIT
 say "===== P3 capture session: $LABEL $YDIR p_t=$PT ${SECS}s $(date -u '+%F %T') UTC"
 H "mkdir -p /root/netpoke_leak"; HPUT /root/netpoke_leak/leak_by_uptime.py < ~/kit/tests/leak_by_uptime.py
 HPUT /root/netpoke_leak/leak_pause_timing.py < ~/kit/tests/leak_pause_timing.py
@@ -45,7 +51,6 @@ done' | tee -a "$R"
 H 'read OB OM < /root/netpoke_leak/off.txt
 python3 /root/netpoke_leak/leak_pause_timing.py /root/netpoke_leak/cap_host.txt /root/netpoke_leak/markers.txt $OB "B-timing (worker2 NIC)" 2>&1 || python3 /root/netpoke_leak/leak_pause_timing.py /root/netpoke_leak/cap_host.txt /root/netpoke_leak/markers.txt $OM "B-timing (worker2 NIC)" 2>&1' | tee -a "$R" || true
 H "gzip -c /root/netpoke_leak/cap_host.txt" > "$OUT/cap_host.txt.gz"; H "gzip -c /root/netpoke_leak/cap_pod.txt" > "$OUT/cap_pod.txt.gz"
-kubectl delete deployment service1 service2 --ignore-not-found > /dev/null 2>&1
 a=$(grep -A2 "^A pod" "$R" | grep -o "LEAK = [0-9.na]*% of packets, [0-9.na]*% of bytes" | head -1)
 b=$(grep -A2 "^B worker2" "$R" | grep -o "LEAK = [0-9.na]*% of packets, [0-9.na]*% of bytes" | head -1)
 n=$(grep "^B worker2" "$R" | grep -o "[0-9]* pauses analysed" | head -1)

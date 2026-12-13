@@ -9,6 +9,9 @@
 #   leaves) -> run_arm.sh (NUM_REQ 60000, SLOWPOKE_LEVELS=400,560,760, NUM_EXP=3) -> holdAB and the declared holdA controls:
 #   p3_leak.sh capture session at 400 us -> tc counters -> holdAB: stop the helper (restore_open must be OK), fetch its log, run
 #   p3_check.py over every pod life of the arm and of the capture session -> cap off -> the run_series validity checks.
+# P3 attempt 3: no service1/service2 pod may exist when an arm starts, after run_arm.sh, or after a capture session (wait_pods_gone.sh,
+# 120 s, else stop); every checker attributes pod lives by creation time against this arm's start (p3_podlives.py: --arm-start, and
+# --known folders where earlier sessions' arm-end / capture logs are saved).
 # Any failure stops the pilot (the helper is stopped and the cap removed first). dmesg 'too many events' is counted on worker2
 # before and after every arm. Results: OUTDIR/<label>/ plus the run log ~/results/<label>_rep1.log and pod logs in ~/results/podlogs.
 OUT="${1:?out dir}"; mkdir -p "$OUT"; K="$HOME/kit/control"; R="$HOME/results"
@@ -43,7 +46,12 @@ export NUM_REQ=60000 NUM_EXP=3 SLOWPOKE_LEVELS=400,560,760
 while IFS='|' read -r label y cap queue leaf plugb hmode cap_s; do
   [ -f "$R/STOP_FLAG" ] && { log "STOP_FLAG present before $label:"; cat "$R/STOP_FLAG" | tee -a "$OUT/p3_console.txt"; fail "STOP_FLAG"; }
   [ -s "$R/${label}_rep1.log" ] && fail "$R/${label}_rep1.log exists (move it aside first)"
-  A="$OUT/$label"; mkdir -p "$A"; ev0=$(events)
+  [ -e "$R/podlogs/${label}_rep1" ] && fail "$R/podlogs/${label}_rep1 exists (move it aside first)"
+  A="$OUT/$label"; mkdir -p "$A"
+  "$K/wait_pods_gone.sh" 120 "before $label" > "$A/pods_gone_before.txt" 2>&1 < /dev/null || fail "$label: $(tail -1 "$A/pods_gone_before.txt")"
+  ARM_START=$(date -u +%Y-%m-%dT%H:%M:%SZ); echo "$ARM_START" > "$A/arm_start.txt"
+  ATT="--arm-start $ARM_START --known $R/podlogs --known $OUT"
+  log "$label: arm start $ARM_START ($(tail -1 "$A/pods_gone_before.txt"))"; ev0=$(events)
   echo "$cap" > "$R/.expected_cap"
   NETCAP_BURST=64000 NETCAP_LEAF="$leaf" NETCAP_PLUG_BYTES="$plugb" "$K/ctl_netcap.sh" "$cap" $queue > "$A/cap.txt" 2>&1 < /dev/null || fail "$label: cap not set: $(tr '\n' ' ' < "$A/cap.txt" | cut -c1-200)"
   log "$label: $(head -1 "$A/cap.txt")"
@@ -58,9 +66,13 @@ while IFS='|' read -r label y cap queue leaf plugb hmode cap_s; do
     esac || fail "$label: helper priority read-back does not match NODED_PRIO=${NODED_PRIO:-none}"
   fi
   NOHOLD_YDIR="$NOHOLD" "$K/run_arm.sh" "$label" "$y" 1 < /dev/null > "$A/run_arm.txt" 2>&1; log "$label: run_arm: $(tail -1 "$A/run_arm.txt")"
+  "$K/wait_pods_gone.sh" 120 "after run_arm $label" > "$A/pods_gone_after_arm.txt" 2>&1 < /dev/null || fail "$label: $(tail -1 "$A/pods_gone_after_arm.txt")"
+  log "$label: $(tail -1 "$A/pods_gone_after_arm.txt")"
   if [ "$cap_s" = 1 ]; then
     "$K/p3_leak.sh" "$label" "$y" "$A/leak" < /dev/null > "$A/leak_console.txt" 2>&1; lrc=$?
     log "$label: capture session exit=$lrc: $(grep '^SUMMARY' "$A/leak/leak_result.txt" | tail -1)"
+    "$K/wait_pods_gone.sh" 120 "after the capture session $label" > "$A/pods_gone_after_capture.txt" 2>&1 < /dev/null || fail "$label: $(tail -1 "$A/pods_gone_after_capture.txt")"
+    log "$label: $(tail -1 "$A/pods_gone_after_capture.txt")"
   fi
   "$K/ctl_netcap.sh" show > "$R/${label}_rep1.tc.txt" 2>&1 < /dev/null; cp "$R/${label}_rep1.tc.txt" "$A/tc.txt"
   if [ -n "$hmode" ]; then
@@ -68,13 +80,13 @@ while IFS='|' read -r label y cap queue leaf plugb hmode cap_s; do
     "$K/ctl_noded.sh" fetch "$label.log" > "$A/helper.log" 2>&1 < /dev/null
     log "$label: helper stopped: $(tr '\n' ' ' < "$A/helper_stop.txt" | cut -c1-220)"
     extra=$(ls "$A"/leak/podlog/*_leak_service2-*.log 2>/dev/null)
-    python3 "$K/p3_check.py" $CHKFLAG "$A/helper.log" "$R/podlogs/${label}_rep1" $extra > "$A/nodehold_check.txt" 2>&1; crc=$?
+    python3 "$K/p3_check.py" $ATT $CHKFLAG "$A/helper.log" "$R/podlogs/${label}_rep1" $extra > "$A/nodehold_check.txt" 2>&1; crc=$?
     log "$label: $(tail -1 "$A/nodehold_check.txt")"
     # REPORT-ONLY: close time p50/p99 (ms) per pod life with holds, from check_nodehold's report lines
     log "$label: close time p50/p99 ms per pod life (report-only): $(grep -o 'close_time_ms: n=[0-9]* p50=[0-9.]* p99=[0-9.]*' "$A/nodehold_check.txt" | sed 's/close_time_ms: //' | paste -sd ';')"
     # REPORT-ONLY (user request 2026-12-13): extra point-B hold time per step, % of pause time (close + hold longer than pause)
-    python3 "$HOME/kit/analysis/extra_hold.py" "$A/helper.log" "$R/podlogs/${label}_rep1" $extra > "$A/extra_hold.txt" 2>&1 || true
-    log "$label: extra hold (report-only): $(awk 'NR>1 && $(NF-4)+0>0 {printf "%s %s %s; ", $1, $2, $NF}' "$A/extra_hold.txt")"
+    python3 "$HOME/kit/analysis/extra_hold.py" $ATT "$A/helper.log" "$R/podlogs/${label}_rep1" $extra > "$A/extra_hold.txt" 2>&1 || true
+    log "$label: extra hold (report-only): $(awk '/^ *(baseline|GT|slowdown|capture|extra)/ && $(NF-4)+0>0 {printf "%s %s %s; ", $1, $2, $NF}' "$A/extra_hold.txt")"
     [ $src -eq 0 ] || fail "$label: helper did not exit cleanly with restore_open=OK"
   fi
   "$K/ctl_netcap.sh" off > /dev/null 2>&1 < /dev/null; echo off > "$R/.expected_cap"
@@ -82,7 +94,7 @@ while IFS='|' read -r label y cap queue leaf plugb hmode cap_s; do
   L="$R/${label}_rep1.log"
   if [ "$FIXA" = 1 ]; then
     akind=${label##*_}; akind=${akind/holdab/holdAB}
-    python3 "$K/p3_stepcheck.py" "$akind" "$L" "$R/podlogs/${label}_rep1" $(ls "$A"/leak/podlog/*_leak_service2-*.log 2>/dev/null) > "$A/stepcheck.txt" 2>&1; scr=$?
+    python3 "$K/p3_stepcheck.py" $ATT "$akind" "$L" "$R/podlogs/${label}_rep1" $(ls "$A"/leak/podlog/*_leak_service2-*.log 2>/dev/null) > "$A/stepcheck.txt" 2>&1; scr=$?
     log "$label: $(tail -1 "$A/stepcheck.txt")"
   fi
   grep -q "Error percentage" "$L" 2>/dev/null || fail "$label did NOT finish (read the end of $L)"

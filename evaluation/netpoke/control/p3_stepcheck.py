@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Amendment 3, open item 1 fix A: PER-STEP CHECK that baseline and ground-truth steps ran with NO holds and slowdown steps with the arm's.
 
-  p3_stepcheck.py ARM_KIND RUN_LOG PODLOG_DIR [EXTRA_POD_LOG ...]       ARM_KIND = freeze | holdA | holdAB
+  p3_stepcheck.py --arm-start ISO [--known DIR ...] ARM_KIND RUN_LOG PODLOG_DIR [EXTRA_POD_LOG ...]   ARM_KIND = freeze | holdA | holdAB
 
 (1) Run log (main.py with SLOWPOKE_NOHOLD_SUBDIR; covers BOTH services, since a step's deploy folder holds both yamls): every
     '[exp] step=' call is read with the '[run.sh] deploying from ...' line that follows it. baseline / truth calls must deploy from
     .../yamls/nohold (override line present); slowdown calls must have NO override line (the arm's yamls). At least 1 baseline, and as
     many truth calls as slowdown calls before reruns (>= 1 each). A log without any '[exp] step=' line fails (fix A was not active).
-(2) service2 pod logs (one file = one pod life; the previous arm's terminating pod is excluded exactly as in p3_check.py). Role of a pod
+(2) service2 pod logs (one file = one pod life). Attribution (p3_podlives.py, P3 attempt 3): a life counts only if its pod was created
+    after --arm-start; a foreign life is excluded only if byte-identical to an earlier saved arm-end / capture log under a --known
+    folder, otherwise the check fails. Role of a pod
     life = slowdown if its SLOWPOKE_DELAY_MICROS > 0, else baseline/truth (the levels are < 800 us, so every slowdown has a delay > 0).
     baseline/truth lives: Poker pause markers > 0 (pauses kept), 0 'netpoke:' lines (point A off) and 0 'nodehold:' lines (point B off).
     slowdown lives: freeze -> 0 'netpoke:' and 0 'nodehold:' lines; holdA -> 'netpoke: hold' lines = pauses, 0 'nodehold:' lines;
@@ -15,8 +17,10 @@
     A life without 'FIFO created' before its first pause, or without a SLOWPOKE_DELAY_MICROS line, is NOT VERIFIABLE (fails).
 Exit 0 only if every call and every pod life passes, with at least one life of each role."""
 import glob, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import p3_podlives
 
-kind, runlog, pdir, extra = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+arm_start, known, argv = p3_podlives.parse(sys.argv[1:])
+kind, runlog, pdir, extra = argv[0], argv[1], argv[2], argv[3:]
 if kind not in ("freeze", "holdA", "holdAB"): sys.exit(f"ARM_KIND must be freeze|holdA|holdAB, not {kind}")
 ok = True
 # ---- (1) run log
@@ -39,19 +43,12 @@ for b in bad: print(f"   {b}")
 if not calls: print("   no '[exp] step=' line: fix A was not active in this run")
 ok &= r1
 # ---- (2) pod logs
-NAME = re.compile(r"^\d{8}T\d{6}Z_(.+?)_(service2-[a-z0-9-]+)\.log$")
-files = sorted(glob.glob(os.path.join(pdir, "*.log"))) + extra
-other_armend = set()
-for d in glob.glob(os.path.join(os.path.dirname(os.path.abspath(pdir.rstrip("/"))), "*")):
-    if os.path.abspath(d) == os.path.abspath(pdir.rstrip("/")) or not os.path.isdir(d): continue
-    for g in glob.glob(os.path.join(d, "*.log")):
-        m = NAME.match(os.path.basename(g))
-        if m and m.group(1) == "arm-end": other_armend.add(m.group(2))
+files, att, att_ok = p3_podlives.attribute(sorted(glob.glob(os.path.join(pdir, "*.log"))) + extra, arm_start, known)
+for l in att: print(l)
+ok &= att_ok
 roles = {"nohold": 0, "slowdown": 0}
 for f in files:
-    name = os.path.basename(f); m = NAME.match(name)
-    if f not in extra and m and m.group(2) in other_armend:
-        print(f"{name}: EXCLUDED (previous arm's pod: also saved as another arm's arm-end log)"); continue
+    name = os.path.basename(f)
     L = open(f, errors="replace").read().splitlines()
     fp = next((i for i, l in enumerate(L) if l.startswith("poker: pause_start")), len(L))
     dm = next((re.search(r"SLOWPOKE_DELAY_MICROS=(-?[0-9.]+)", l) for l in L if l.startswith("SLOWPOKE_DELAY_MICROS=")), None)
