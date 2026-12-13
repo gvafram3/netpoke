@@ -64,6 +64,9 @@ while IFS='|' read -r label y cap queue leaf plugb hmode cap_s; do
     extra=$(ls "$A"/leak/podlog/*_leak_service2-*.log 2>/dev/null)
     python3 "$K/p3_check.py" $CHKFLAG "$A/helper.log" "$R/podlogs/${label}_rep1" $extra > "$A/nodehold_check.txt" 2>&1; crc=$?
     log "$label: $(tail -1 "$A/nodehold_check.txt")"
+    # REPORT-ONLY (user request 2026-12-13): extra point-B hold time per step, % of pause time (close + hold longer than pause)
+    python3 "$HOME/kit/analysis/extra_hold.py" "$A/helper.log" "$R/podlogs/${label}_rep1" $extra > "$A/extra_hold.txt" 2>&1 || true
+    log "$label: extra hold (report-only): $(awk 'NR>1 && $(NF-4)+0>0 {printf "%s %s %s; ", $1, $2, $NF}' "$A/extra_hold.txt")"
     [ $src -eq 0 ] || fail "$label: helper did not exit cleanly with restore_open=OK"
   fi
   "$K/ctl_netcap.sh" off > /dev/null 2>&1 < /dev/null; echo off > "$R/.expected_cap"

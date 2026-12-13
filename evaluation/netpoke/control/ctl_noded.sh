@@ -1,6 +1,7 @@
 #!/bin/bash
 # Start, stop or test the point-B node helper (netpoke_noded) on worker2's host, from the control node (Amendment 3).
 #   ctl_noded.sh start tbfgate|plug LOGNAME   start it on worker2's default-route NIC (the cap's htb 1:10 leaf must already exist);
+#                                             refuses a LOGNAME that already exists in /var/log/netpoke (the helper appends to its log);
 #                                             waits for its 'ready' line; exit 1 (and prints the log) if it does not start
 #   ctl_noded.sh stop LOGNAME                 SIGTERM, wait until it is gone, print its exit line; exit 1 unless restore_open=OK
 #   ctl_noded.sh fetch LOGNAME                print the helper log (from /var/log/netpoke/LOGNAME on worker2)
@@ -19,6 +20,7 @@ case "$CMD" in
       *) echo "NODED_PRIO must be none, fifo50 or nice-20 (not ${NODED_PRIO})"; exit 1;; esac
     H "mkdir -p /run/netpoke /var/log/netpoke
 if pgrep -x netpoke_noded >/dev/null; then echo 'a helper is already running:'; pgrep -ax netpoke_noded; exit 1; fi
+if [ -e /var/log/netpoke/$LOGN ]; then echo 'helper log /var/log/netpoke/$LOGN already exists: refusing (the helper appends; a reused log mixes runs). Move it aside first.'; exit 1; fi
 IF=\$(ip -o -4 route show to default | awk '{print \$5}'); L=/var/log/netpoke/$LOGN
 setsid nohup $PRE /usr/local/sbin/netpoke_noded --dev \$IF --mode $MODE --sock /run/netpoke/noded.sock --log \$L < /dev/null > /dev/null 2>&1 &
 for i in \$(seq 50); do grep -q ' ready ' \$L 2>/dev/null && break; grep -q ' FATAL ' \$L 2>/dev/null && break; sleep 0.1; done

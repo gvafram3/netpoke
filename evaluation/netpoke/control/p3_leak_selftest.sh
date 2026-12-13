@@ -6,20 +6,21 @@
 # on the helper log and the session's pod log, cap off. Pass = SUMMARY with a B and an A leak number, pause markers > 0, the
 # 'captured: pod N, host N packets' line, the B-timing table, helper restore_open=OK. Exit 0 = pass.
 OUT="${1:?out dir}"; mkdir -p "$OUT"; K="$HOME/kit/control"; R="$HOME/results"; C="$OUT/selftest_console.txt"
+LOGN="selftest_$(date -u +%Y%m%dT%H%M%S).log"   # unique: ctl_noded.sh refuses an existing helper log name
 log(){ echo "[selftest $(date -u +%T)] $*" | tee -a "$C"; }
-cleanup(){ [ -n "$HUP" ] && "$K/ctl_noded.sh" stop selftest.log >> "$C" 2>&1; "$K/ctl_netcap.sh" off >> "$C" 2>&1; echo off > "$R/.expected_cap"; }
+cleanup(){ [ -n "$HUP" ] && "$K/ctl_noded.sh" stop "$LOGN" >> "$C" 2>&1; "$K/ctl_netcap.sh" off >> "$C" 2>&1; echo off > "$R/.expected_cap"; }
 HUP=""; trap 'log "INTERRUPTED"; cleanup; exit 1' INT TERM
 [ -f "$R/STOP_FLAG" ] && { log "STOP_FLAG present, not starting"; exit 1; }
 echo 175 > "$R/.expected_cap"
 NETCAP_BURST=64000 NETCAP_LEAF=gate "$K/ctl_netcap.sh" 175 fq_codel > "$OUT/cap.txt" 2>&1 < /dev/null || { log "cap not set"; cleanup; exit 1; }
 log "$(head -1 "$OUT/cap.txt")"
-"$K/ctl_noded.sh" start tbfgate selftest.log > "$OUT/helper_start.txt" 2>&1 < /dev/null || { log "helper did not start"; cleanup; exit 1; }
+"$K/ctl_noded.sh" start tbfgate "$LOGN" > "$OUT/helper_start.txt" 2>&1 < /dev/null || { log "helper did not start"; cleanup; exit 1; }
 HUP=1; log "helper up (tbfgate)"
 "$K/p3_leak.sh" selftest yamls-hold2_p3 "$OUT/leak" < /dev/null > "$OUT/leak_console.txt" 2>&1; lrc=$?
 log "p3_leak.sh exit=$lrc"
 "$K/ctl_netcap.sh" show > "$OUT/tc.txt" 2>&1 < /dev/null
-"$K/ctl_noded.sh" stop selftest.log > "$OUT/helper_stop.txt" 2>&1 < /dev/null; src=$?; HUP=""
-"$K/ctl_noded.sh" fetch selftest.log > "$OUT/helper.log" 2>&1 < /dev/null
+"$K/ctl_noded.sh" stop "$LOGN" > "$OUT/helper_stop.txt" 2>&1 < /dev/null; src=$?; HUP=""
+"$K/ctl_noded.sh" fetch "$LOGN" > "$OUT/helper.log" 2>&1 < /dev/null
 log "helper stopped (exit $src): $(tr '\n' ' ' < "$OUT/helper_stop.txt" | cut -c1-220)"
 mkdir -p "$OUT/empty_podlogs"
 python3 "$K/p3_check.py" "$OUT/helper.log" "$OUT/empty_podlogs" $(ls "$OUT"/leak/podlog/*_leak_service2-*.log 2>/dev/null) > "$OUT/nodehold_check.txt" 2>&1; crc=$?
