@@ -14,6 +14,7 @@ mkdir -p "$OUT"; R="$OUT/leak_result.txt"; : > "$R"
 say(){ echo "$*" | tee -a "$R"; }
 say "===== P3 capture session: $LABEL $YDIR p_t=$PT ${SECS}s $(date -u '+%F %T') UTC"
 H "mkdir -p /root/netpoke_leak"; HPUT /root/netpoke_leak/leak_by_uptime.py < ~/kit/tests/leak_by_uptime.py
+HPUT /root/netpoke_leak/leak_pause_timing.py < ~/kit/tests/leak_pause_timing.py
 ~/kit/control/manual_point.sh "$YDIR" "$PT" > "$OUT/manual_point.txt" 2>&1 || { say "manual_point FAILED: $(tail -3 "$OUT/manual_point.txt" | tr '\n' ' ')"; exit 1; }
 say "  $(grep -E '^gate:' "$OUT/manual_point.txt" | tail -1)"
 P=$(kubectl get pod -o name | grep "^pod/service2-"); POD_IP=$(kubectl get $P -o jsonpath={.status.podIP})
@@ -40,6 +41,9 @@ H 'read OB OM < /root/netpoke_leak/off.txt
 for w in "A pod eth0|/root/netpoke_leak/cap_pod.txt" "B worker2 NIC (bottleneck exit)|/root/netpoke_leak/cap_host.txt"; do
   python3 /root/netpoke_leak/leak_by_uptime.py ${w##*|} /root/netpoke_leak/markers.txt $OB 2 "${w%%|*}" 2>&1 || python3 /root/netpoke_leak/leak_by_uptime.py ${w##*|} /root/netpoke_leak/markers.txt $OM 2 "${w%%|*}" 2>&1
 done' | tee -a "$R"
+# REPORT-ONLY (user request 2026-12-13): when, inside each pause, the packets at point B occur (no guard; changes no rule, no exit code)
+H 'read OB OM < /root/netpoke_leak/off.txt
+python3 /root/netpoke_leak/leak_pause_timing.py /root/netpoke_leak/cap_host.txt /root/netpoke_leak/markers.txt $OB "B-timing (worker2 NIC)" 2>&1 || python3 /root/netpoke_leak/leak_pause_timing.py /root/netpoke_leak/cap_host.txt /root/netpoke_leak/markers.txt $OM "B-timing (worker2 NIC)" 2>&1' | tee -a "$R" || true
 H "gzip -c /root/netpoke_leak/cap_host.txt" > "$OUT/cap_host.txt.gz"; H "gzip -c /root/netpoke_leak/cap_pod.txt" > "$OUT/cap_pod.txt.gz"
 kubectl delete deployment service1 service2 --ignore-not-found > /dev/null 2>&1
 a=$(grep -A2 "^A pod" "$R" | grep -o "LEAK = [0-9.na]*% of packets, [0-9.na]*% of bytes" | head -1)
