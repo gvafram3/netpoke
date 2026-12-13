@@ -49,7 +49,13 @@ while IFS='|' read -r label y cap queue leaf plugb hmode cap_s; do
   log "$label: $(head -1 "$A/cap.txt")"
   if [ -n "$hmode" ]; then
     "$K/ctl_noded.sh" start "$hmode" "$label.log" > "$A/helper_start.txt" 2>&1 < /dev/null || { cat "$A/helper_start.txt" >> "$OUT/p3_console.txt"; fail "$label: helper did not start"; }
-    HELPER_UP="$label.log"; log "$label: helper up ($hmode)"
+    HELPER_UP="$label.log"; log "$label: helper up ($hmode) $(grep -h 'priority (' "$A/helper_start.txt" | sed 's/^ *//')"
+    # NODED_PRIO read-back must match the declared setting (attempt 2: fifo50 -> SCHED_FIFO priority 50)
+    case "${NODED_PRIO:-none}" in
+      fifo50)  grep -q "SCHED_FIFO" "$A/helper_start.txt" && grep -q "scheduling priority: 50" "$A/helper_start.txt" ;;
+      nice-20) grep -q "nice=-20" "$A/helper_start.txt" ;;
+      *)       grep -q "SCHED_OTHER" "$A/helper_start.txt" && grep -q "nice=0" "$A/helper_start.txt" ;;
+    esac || fail "$label: helper priority read-back does not match NODED_PRIO=${NODED_PRIO:-none}"
   fi
   NOHOLD_YDIR="$NOHOLD" "$K/run_arm.sh" "$label" "$y" 1 < /dev/null > "$A/run_arm.txt" 2>&1; log "$label: run_arm: $(tail -1 "$A/run_arm.txt")"
   if [ "$cap_s" = 1 ]; then
@@ -64,6 +70,8 @@ while IFS='|' read -r label y cap queue leaf plugb hmode cap_s; do
     extra=$(ls "$A"/leak/podlog/*_leak_service2-*.log 2>/dev/null)
     python3 "$K/p3_check.py" $CHKFLAG "$A/helper.log" "$R/podlogs/${label}_rep1" $extra > "$A/nodehold_check.txt" 2>&1; crc=$?
     log "$label: $(tail -1 "$A/nodehold_check.txt")"
+    # REPORT-ONLY: close time p50/p99 (ms) per pod life with holds, from check_nodehold's report lines
+    log "$label: close time p50/p99 ms per pod life (report-only): $(grep -o 'close_time_ms: n=[0-9]* p50=[0-9.]* p99=[0-9.]*' "$A/nodehold_check.txt" | sed 's/close_time_ms: //' | paste -sd ';')"
     # REPORT-ONLY (user request 2026-12-13): extra point-B hold time per step, % of pause time (close + hold longer than pause)
     python3 "$HOME/kit/analysis/extra_hold.py" "$A/helper.log" "$R/podlogs/${label}_rep1" $extra > "$A/extra_hold.txt" 2>&1 || true
     log "$label: extra hold (report-only): $(awk 'NR>1 && $(NF-4)+0>0 {printf "%s %s %s; ", $1, $2, $NF}' "$A/extra_hold.txt")"
@@ -89,6 +97,9 @@ while IFS='|' read -r label y cap queue leaf plugb hmode cap_s; do
     pp=$(echo "$pk" | grep -o '[0-9.]*% of packets' | tr -dc '0-9.'); pb=$(echo "$pk" | grep -o '[0-9.]*% of bytes' | tr -dc '0-9.')
     python3 -c "import sys; sys.exit(0 if float('$pp') <= 2 and float('$pb') <= 2 else 1)" 2>/dev/null || fail "$label: bottleneck leak ${pp:-?}% packets / ${pb:-?}% bytes (limit 2%, or unreadable)"
   fi
+  # REPORT-ONLY (not interpreted): counter-corrected errors (summarize_runs.py / slowlog.py), never main.py's raw line
+  python3 "$K/summarize_runs.py" "$L" --out "$A/summary" > "$A/summary_console.txt" 2>&1 || true
+  log "$label: corrected errors (report-only): $(python3 "$HOME/kit/analysis/corrected_errors.py" "$L" 2>/dev/null | grep CORRECTED | sed 's/^ *//')"
   log "$label: finished"
 done <<< "$ORDER"
 log "P3 pilot: all 11 arms finished, no stop condition hit"
