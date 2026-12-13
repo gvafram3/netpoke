@@ -23,7 +23,7 @@ CL=$(kubectl get pod -o name | grep ubuntu-client | head -1)
 kubectl exec $CL -- /wrk/wrk -t8 -c512 --timeout 20s -d${SECS}s http://service1:80/ 2>&1 | grep -E "requests in|Requests/sec" | sed 's/^/  /' | tee -a $R
 kubectl logs $P | grep pause_ > $OUT/markers_$TAG.txt; HPUT /root/netpoke_leak/markers.txt < $OUT/markers_$TAG.txt
 say "  markers: $(grep -c pause_start $OUT/markers_$TAG.txt) pauses; pod qdisc: $(kubectl exec $P -- tc -s qdisc show dev eth0 | head -2 | tr '\n' ' ' | tr -s ' ' | cut -c1-110)"
-H "pkill -f 'tcpdump .*-tt -l -s 96' ; sleep 1; echo \"  captured: pod \$(wc -l < /root/netpoke_leak/cap_pod.txt), host \$(wc -l < /root/netpoke_leak/cap_host.txt) packets\"" | tee -a $R
+H "pkill -f '[t]cpdump .*-tt -l -s 96' ; sleep 1; echo \"  captured: pod \$(wc -l < /root/netpoke_leak/cap_pod.txt), host \$(wc -l < /root/netpoke_leak/cap_host.txt) packets\"" | tee -a $R
 H 'read OB OM < /root/netpoke_leak/off.txt
 for w in "A pod eth0|/root/netpoke_leak/cap_pod.txt" "B host NIC (bottleneck)|/root/netpoke_leak/cap_host.txt"; do
   python3 /root/netpoke_leak/leak_by_uptime.py ${w##*|} /root/netpoke_leak/markers.txt $OB 2 "${w%%|*}" 2>&1 || python3 /root/netpoke_leak/leak_by_uptime.py ${w##*|} /root/netpoke_leak/markers.txt $OM 2 "${w%%|*}" 2>&1

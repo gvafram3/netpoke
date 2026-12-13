@@ -7,7 +7,8 @@
 # saved (save_pod_logs.sh, tag leak) so the point-B check can also use this pod life.
 # Declared check (b): the leak is computed ONLY if the saved pod log has pause markers (pause_start and pause_end both > 0);
 # otherwise it prints 'PAUSES: NONE' and exits 2. Exit 1 = the session could not run. Last line: 'SUMMARY ...'.
-source ~/kit/control/ctl_lib.sh; ensure_hostshell || exit 1
+source ~/kit/control/ctl_lib.sh; readonly NS HP   # NS/HP name the worker2 host-shell pod; never reuse these names here
+ensure_hostshell || exit 1
 LABEL="${1:?label}"; YDIR="${2:?yamls dir}"; OUT="${3:?out dir}"; SECS="${4:-20}"; PT=400
 mkdir -p "$OUT"; R="$OUT/leak_result.txt"; : > "$R"
 say(){ echo "$*" | tee -a "$R"; }
@@ -27,13 +28,13 @@ setsid nohup timeout $((SECS+90)) tcpdump -q -n -tt -l -s 96 -i \$IF \"udp and (
 sleep 2; echo \"  captures running (pid \$PID, \$IF)\"" | tee -a "$R"
 CL=$(kubectl get pod -o name | grep ubuntu-client | head -1)
 kubectl exec $CL -- /wrk/wrk -t8 -c512 --timeout 20s -d${SECS}s http://service1:80/ 2>&1 | grep -E "requests in|Requests/sec|Socket errors|Non-2xx" | sed 's/^/  /' | tee -a "$R"
-H "pkill -f 'tcpdump .*-tt -l -s 96'; sleep 1; echo \"  captured: pod \$(wc -l < /root/netpoke_leak/cap_pod.txt), host \$(wc -l < /root/netpoke_leak/cap_host.txt) packets\"" | tee -a "$R"
+H "pkill -f '[t]cpdump .*-tt -l -s 96'; sleep 1; echo \"  captured: pod \$(wc -l < /root/netpoke_leak/cap_pod.txt), host \$(wc -l < /root/netpoke_leak/cap_host.txt) packets\"" | tee -a "$R"
 ~/kit/control/save_pod_logs.sh "$OUT/podlog" leak >> "$R" 2>&1
 PL=$(ls -t "$OUT"/podlog/*_leak_service2-*.log 2>/dev/null | head -1)
 [ -n "$PL" ] || { say "pod log NOT saved"; exit 1; }
-grep pause_ "$PL" > "$OUT/markers.txt"; NS=$(grep -c pause_start "$OUT/markers.txt"); NE=$(grep -c pause_end "$OUT/markers.txt")
-say "  pause markers in the pod log: pause_start=$NS pause_end=$NE"
-if [ "$NS" -eq 0 ] || [ "$NE" -eq 0 ]; then say "PAUSES: NONE -> Poker did not pause; leak NOT computed"; say "SUMMARY $LABEL | PAUSES NONE | leak not computed"; exit 2; fi
+grep pause_ "$PL" > "$OUT/markers.txt"; NPS=$(grep -c pause_start "$OUT/markers.txt"); NPE=$(grep -c pause_end "$OUT/markers.txt")
+say "  pause markers in the pod log: pause_start=$NPS pause_end=$NPE"
+if [ "$NPS" -eq 0 ] || [ "$NPE" -eq 0 ]; then say "PAUSES: NONE -> Poker did not pause; leak NOT computed"; say "SUMMARY $LABEL | PAUSES NONE | leak not computed"; exit 2; fi
 HPUT /root/netpoke_leak/markers.txt < "$OUT/markers.txt"
 H 'read OB OM < /root/netpoke_leak/off.txt
 for w in "A pod eth0|/root/netpoke_leak/cap_pod.txt" "B worker2 NIC (bottleneck exit)|/root/netpoke_leak/cap_host.txt"; do
