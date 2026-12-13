@@ -49,8 +49,23 @@ class Runner:
                 env_p[key] = value
         return env_p
     
-    def exp(self, service_delay, processing_time, opt_time=None):
+    def exp(self, service_delay, processing_time, opt_time=None, step=None):
         env = os.environ.copy()
+        # Amendment 3 open item 1, fix A: with SLOWPOKE_NOHOLD_SUBDIR=<dir> (set by run_arm.sh from NOHOLD_YDIR), the baseline and
+        # ground-truth steps deploy from yamls/<dir> (the arm's freeze yamls: same image, SLOWPOKE_NETPOKE=0, no node-hold hook), so
+        # they run with no holds in every arm; Poker's pauses are kept. Slowdown steps deploy the arm's own yamls. Unset = unchanged.
+        nohold = os.environ.get("SLOWPOKE_NOHOLD_SUBDIR")
+        if nohold:
+            if step not in ("baseline", "truth", "slowdown"):
+                raise SystemExit(f"[exp] SLOWPOKE_NOHOLD_SUBDIR set but step role is {step!r}")
+            if os.environ.get("SLOWPOKE_YAML_SUBDIR"):
+                raise SystemExit("[exp] SLOWPOKE_NOHOLD_SUBDIR and SLOWPOKE_YAML_SUBDIR are both set; refusing")
+            if step != "slowdown":
+                d = f"{SLOWPOKE_TOP}/evaluation/{self.benchmark}/yamls/{nohold}"
+                if not os.path.isdir(d) or not any(f.endswith(".yaml") for f in os.listdir(d)):
+                    raise SystemExit(f"[exp] no yamls in {d} (SLOWPOKE_NOHOLD_SUBDIR); refusing to run the {step} step with the arm's yamls")
+                env["SLOWPOKE_YAML_SUBDIR"] = nohold
+            print(f"    [exp] step={step} yamls={'nohold (' + nohold + ')' if step != 'slowdown' else 'arm'}", flush=True)
         env["CLIENT_CPU_QUOTA"] = str(self.client_cpu_quota)
         env["SLOWPOKE_POKER_BATCH_THRESHOLD"] = str(self.poker_batch)
         env["SLOWPOKE_TOP"] = SLOWPOKE_TOP
@@ -132,10 +147,10 @@ class Runner:
 
         # baseline
         print(f"[test.py] Running baseline experiment", flush=True)
-        baseline_throughput = self.exp(service_delay, processing_time)
+        baseline_throughput = self.exp(service_delay, processing_time, step="baseline")
         while baseline_throughput == 0:
             print("[test.py] Found 0 throughput, rerun experiment")
-            baseline_throughput = self.exp(service_delay, processing_time)
+            baseline_throughput = self.exp(service_delay, processing_time, step="baseline")
         print(f"[test.py] Baseline throughput: {baseline_throughput}", flush=True)
         self.baseline_throughputs.append(baseline_throughput)
 
@@ -151,10 +166,10 @@ class Runner:
             processing_time[self.target_service] = p_t
             for service in service_delay:
                 service_delay[service] = 0
-            res = self.exp(service_delay, processing_time)
+            res = self.exp(service_delay, processing_time, step="truth")
             while int(res) == 0:
                 print("[test.py] Found 0 throughtput, rerun experiment")
-                res = self.exp(service_delay, processing_time)
+                res = self.exp(service_delay, processing_time, step="truth")
             groundtruth.append(res)
 
             print(f"[test.py] Running {i}th slowdown exp", flush=True)
@@ -168,10 +183,10 @@ class Runner:
                             ((self.target_processing_time_range[1] - p_t)*self.request_ratio[self.target_service])*self.cpu_quota[service] / (self.request_ratio[service]*self.cpu_quota[self.target_service])
                         )
                     service_delay[service] = delay
-            res = self.exp(service_delay, processing_time, self.target_processing_time_range[1] - p_t)
+            res = self.exp(service_delay, processing_time, self.target_processing_time_range[1] - p_t, step="slowdown")
             while int(res) == 0:
                 print("[test.py] Found 0 throughput, rerun experiment")
-                res = self.exp(service_delay, processing_time)
+                res = self.exp(service_delay, processing_time, step="slowdown")
             slowdown.append(res)
 
             try:

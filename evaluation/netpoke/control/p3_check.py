@@ -13,10 +13,18 @@ Pod lives without any Poker pause (the baseline and ground-truth steps redeploy 
 disconnect-release / nodehold FAILED lines in their window, otherwise NO-PAUSE-NOT-CLEAN.
 Arm-wide: the helper's total hold count must equal the total Poker pauses over all checked pod lives, and the helper log must hold no
 FAIL / WITHOUT-hold / auto-release / disconnect-release line.
-Exit 0 only if the arm-wide check is OK, every pod life with pauses is VALID, every pod life without pauses is NO-PAUSE-CLEAN, and at least one pod life paused."""
+Exit 0 only if the arm-wide check is OK, every pod life with pauses is VALID, every pod life without pauses is NO-PAUSE-CLEAN, and at least one pod life paused.
+
+  p3_check.py --holds-slowdown-only HELPER_LOG PODLOG_DIR [EXTRA_POD_LOG ...]     (open item 1, fix A)
+With fix A the baseline and ground-truth steps deploy without the hook but still pause. A pod life whose SLOWPOKE_DELAY_MICROS is 0 is
+then a NO-HOLD step: it is NOHOLD-STEP-CLEAN only if, in its window, the helper logged 0 holds and 0 FAIL / auto / disconnect lines and
+the pod log has 0 'nodehold:' lines; its pauses are NOT added to the arm-wide pause total. A pod life without a SLOWPOKE_DELAY_MICROS line
+is NOT VERIFIABLE in this mode. Without the flag: unchanged."""
 import glob, os, re, subprocess, sys
 
-helper, pdir, extra = sys.argv[1], sys.argv[2], sys.argv[3:]
+args = sys.argv[1:]; SLOWONLY = bool(args) and args[0] == "--holds-slowdown-only"
+if SLOWONLY: args = args[1:]
+helper, pdir, extra = args[0], args[1], args[2:]
 CHK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_nodehold.py")
 UP = re.compile(r"uptime_s=([0-9.]+)")
 files = sorted(f for f in glob.glob(os.path.join(pdir, "*.log"))) + extra
@@ -53,6 +61,10 @@ for f in files:
         nf = sum("nodehold: FAILED" in l for l in lines)
         print(f"{name}: {'NO-PAUSE-CLEAN' if nf == 0 else 'NO-PAUSE-NOT-CLEAN'}   (no pause markers; nodehold FAILED lines: {nf})")
         nclean += nf == 0; continue
+    dm = next((re.search(r"SLOWPOKE_DELAY_MICROS=(-?[0-9.]+)", l) for l in lines if l.startswith("SLOWPOKE_DELAY_MICROS=")), None)
+    if SLOWONLY and not dm:
+        print(f"{name}: NOT VERIFIABLE (no SLOWPOKE_DELAY_MICROS line; --holds-slowdown-only needs it)"); continue
+    nohold_step = SLOWONLY and float(dm.group(1)) <= 0
     r = subprocess.run([sys.executable, CHK, "--helper-log", helper, "--poker-log", f, "--from", f"{min(ts) - 0.01:.6f}",
                         "--to", f"{max(ts) + 0.01:.6f}", "--tol", "0"], capture_output=True, text=True)
     out = r.stdout.strip().splitlines()
@@ -60,6 +72,12 @@ for f in files:
     counts = next((l for l in out if l.startswith("counts:")), "")
     rep = [l.strip() for l in out if l.startswith("report") or l.strip().startswith("FLAG")]
     cnt = dict((k, int(v)) for k, v in re.findall(r"(\w+)=(\d+)", counts))
+    if nohold_step:   # fix A: baseline / ground-truth step deployed without the hook; Poker still pauses, point B must stay untouched
+        nb = sum(l.startswith("nodehold:") for l in lines)
+        bad = cnt.get("helper_holds", 0) + sum(cnt.get(k, 0) for k in ("helper_fail", "helper_auto", "helper_disc")) + nb if cnt else 1
+        print(f"{name}: {'NOHOLD-STEP-CLEAN' if bad == 0 else 'NOHOLD-STEP-NOT-CLEAN'}   pauses={cnt.get('poker_pauses', '?')} "
+              f"helper_holds={cnt.get('helper_holds', '?')} nodehold_lines={nb}")
+        nclean += bad == 0; continue
     if cnt and cnt.get("poker_pauses", 0) == 0:
         bad = cnt.get("helper_holds", 0) + sum(cnt.get(k, 0) for k in ("helper_fail", "helper_auto", "helper_disc", "poker_failed"))
         print(f"{name}: {'NO-PAUSE-CLEAN' if bad == 0 else 'NO-PAUSE-NOT-CLEAN'}   {counts}")
@@ -77,6 +95,7 @@ arm_ok = h_holds == tot_pauses and h_bad == 0
 print(f"ARM-WIDE helper holds {h_holds} vs Poker pauses {tot_pauses} (all pod lives checked); helper failure/auto/disconnect lines {h_bad}: "
       f"{'OK' if arm_ok else 'NOT OK'}")
 nnp = len(files) - npause
-print(f"SUMMARY pod lives: {len(files)}; with pauses {npause}: VALID {nvalid}, not valid {npause - nvalid}; without pauses {nnp}: clean {nclean}, "
+print(f"SUMMARY pod lives: {len(files)}; with pauses {npause}: VALID {nvalid}, not valid {npause - nvalid}; "
+      f"{'no-hold steps or without pauses' if SLOWONLY else 'without pauses'} {nnp}: clean {nclean}, "
       f"not clean or not verifiable {nnp - nclean}; report lines with FLAG: {flags}")
 sys.exit(0 if npause > 0 and nvalid == npause and nclean == nnp and arm_ok else 1)

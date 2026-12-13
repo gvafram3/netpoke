@@ -14,9 +14,17 @@ EVAL="$HOME/slowpoke/evaluation/mutex"
 restore(){ rm -rf "$EVAL/yamls"; cp -r "$EVAL/yamls-orig" "$EVAL/yamls"; }
 trap restore EXIT
 rm -rf "$EVAL/yamls"; cp -r "$EVAL/$YDIR" "$EVAL/yamls"
+# Amendment 3 open item 1, fix A: NOHOLD_YDIR=<yamls dir> (the arm's freeze yamls) -> copied to yamls/nohold; main.py deploys the
+# baseline and ground-truth steps from it (no holds; pauses kept) and the slowdown steps from the arm's yamls. Unset = unchanged.
+unset SLOWPOKE_NOHOLD_SUBDIR
+if [ -n "${NOHOLD_YDIR:-}" ]; then
+    ls "$EVAL/$NOHOLD_YDIR"/*.yaml >/dev/null 2>&1 || { echo "no yamls in $EVAL/$NOHOLD_YDIR (NOHOLD_YDIR)"; exit 1; }
+    mkdir "$EVAL/yamls/nohold" && cp "$EVAL/$NOHOLD_YDIR"/*.yaml "$EVAL/yamls/nohold/" || { echo "could not build yamls/nohold"; exit 1; }
+    export SLOWPOKE_NOHOLD_SUBDIR=nohold
+fi
 mkdir -p "$HOME/results"; OUT="$HOME/results/${LABEL}_rep${REP}.log"
 EXTRA=""; [ "${MUTEX:-0}" = 1 ] && EXTRA="--mutex_lock"
-echo "[run_arm] $LABEL rep$REP  yamls=$YDIR  -> $OUT   ($(date))"
+echo "[run_arm] $LABEL rep$REP  yamls=$YDIR  nohold=${NOHOLD_YDIR:-unset}  -> $OUT   ($(date))"
 # Amendment 3: keep the paused service's log of every pod life (src/run.sh saves it before each redeploy, this script
 # before its final delete). POD_LOGS=0 switches it off. Files: ~/results/podlogs/<label>_rep<N>/ (index.tsv lists them).
 if [ "${POD_LOGS:-1}" = 1 ]; then

@@ -29,7 +29,16 @@ events(){ source "$K/ctl_lib.sh"; ensure_hostshell >/dev/null 2>&1; H "dmesg | g
 HELPER_UP=""
 fail(){ log "STOP: $*"; [ -n "$HELPER_UP" ] && "$K/ctl_noded.sh" stop "$HELPER_UP" >> "$OUT/p3_console.txt" 2>&1
         "$K/ctl_netcap.sh" off >> "$OUT/p3_console.txt" 2>&1; echo off > "$R/.expected_cap"; log "pilot STOPPED (helper stopped, cap removed)"; exit 1; }
-ORDER=$(echo "$ARMS" | shuf); log "P3 pilot start; arm order: $(echo "$ORDER" | cut -d'|' -f1 | tr '\n' ' ')"
+# P3_ORDER="label label ..." = a declared arm order (must be exactly the 11 labels); unset = shuffled here (attempt 1 behaviour).
+if [ -n "${P3_ORDER:-}" ]; then
+    want=$(echo "$ARMS" | cut -d'|' -f1 | sort | tr '\n' ' '); got=$(echo $P3_ORDER | tr ' ' '\n' | sort | tr '\n' ' ')
+    [ "$want" = "$got" ] || { log "P3_ORDER is not exactly the 11 arms: $P3_ORDER"; exit 1; }
+    ORDER=$(for l in $P3_ORDER; do echo "$ARMS" | grep "^$l|"; done)
+else ORDER=$(echo "$ARMS" | shuf); fi
+# P3_HOLDS_SLOWDOWN_ONLY=1 (open item 1, fix A): every arm's baseline and ground-truth steps deploy yamls-freeze_p3 (no holds, pauses
+# kept) via run_arm.sh NOHOLD_YDIR; after every arm p3_stepcheck.py must pass, and p3_check.py runs with --holds-slowdown-only.
+FIXA="${P3_HOLDS_SLOWDOWN_ONLY:-0}"; NOHOLD=""; CHKFLAG=""; [ "$FIXA" = 1 ] && { NOHOLD=yamls-freeze_p3; CHKFLAG=--holds-slowdown-only; }
+log "P3 pilot start; fix A (holds in slowdown steps only): $FIXA; helper priority: ${NODED_PRIO:-none}; arm order: $(echo "$ORDER" | cut -d'|' -f1 | tr '\n' ' ')"
 export NUM_REQ=60000 NUM_EXP=3 SLOWPOKE_LEVELS=400,560,760
 while IFS='|' read -r label y cap queue leaf plugb hmode cap_s; do
   [ -f "$R/STOP_FLAG" ] && { log "STOP_FLAG present before $label:"; cat "$R/STOP_FLAG" | tee -a "$OUT/p3_console.txt"; fail "STOP_FLAG"; }
@@ -42,7 +51,7 @@ while IFS='|' read -r label y cap queue leaf plugb hmode cap_s; do
     "$K/ctl_noded.sh" start "$hmode" "$label.log" > "$A/helper_start.txt" 2>&1 < /dev/null || { cat "$A/helper_start.txt" >> "$OUT/p3_console.txt"; fail "$label: helper did not start"; }
     HELPER_UP="$label.log"; log "$label: helper up ($hmode)"
   fi
-  "$K/run_arm.sh" "$label" "$y" 1 < /dev/null > "$A/run_arm.txt" 2>&1; log "$label: run_arm: $(tail -1 "$A/run_arm.txt")"
+  NOHOLD_YDIR="$NOHOLD" "$K/run_arm.sh" "$label" "$y" 1 < /dev/null > "$A/run_arm.txt" 2>&1; log "$label: run_arm: $(tail -1 "$A/run_arm.txt")"
   if [ "$cap_s" = 1 ]; then
     "$K/p3_leak.sh" "$label" "$y" "$A/leak" < /dev/null > "$A/leak_console.txt" 2>&1; lrc=$?
     log "$label: capture session exit=$lrc: $(grep '^SUMMARY' "$A/leak/leak_result.txt" | tail -1)"
@@ -53,17 +62,23 @@ while IFS='|' read -r label y cap queue leaf plugb hmode cap_s; do
     "$K/ctl_noded.sh" fetch "$label.log" > "$A/helper.log" 2>&1 < /dev/null
     log "$label: helper stopped: $(tr '\n' ' ' < "$A/helper_stop.txt" | cut -c1-220)"
     extra=$(ls "$A"/leak/podlog/*_leak_service2-*.log 2>/dev/null)
-    python3 "$K/p3_check.py" "$A/helper.log" "$R/podlogs/${label}_rep1" $extra > "$A/nodehold_check.txt" 2>&1; crc=$?
+    python3 "$K/p3_check.py" $CHKFLAG "$A/helper.log" "$R/podlogs/${label}_rep1" $extra > "$A/nodehold_check.txt" 2>&1; crc=$?
     log "$label: $(tail -1 "$A/nodehold_check.txt")"
     [ $src -eq 0 ] || fail "$label: helper did not exit cleanly with restore_open=OK"
   fi
   "$K/ctl_netcap.sh" off > /dev/null 2>&1 < /dev/null; echo off > "$R/.expected_cap"
   ev1=$(events); log "$label: 'too many events' lines in worker2 dmesg: before ${ev0:-?} after ${ev1:-?}"
   L="$R/${label}_rep1.log"
+  if [ "$FIXA" = 1 ]; then
+    akind=${label##*_}; akind=${akind/holdab/holdAB}
+    python3 "$K/p3_stepcheck.py" "$akind" "$L" "$R/podlogs/${label}_rep1" $(ls "$A"/leak/podlog/*_leak_service2-*.log 2>/dev/null) > "$A/stepcheck.txt" 2>&1; scr=$?
+    log "$label: $(tail -1 "$A/stepcheck.txt")"
+  fi
   grep -q "Error percentage" "$L" 2>/dev/null || fail "$label did NOT finish (read the end of $L)"
   grep -q "Pods already healthy" "$L" && fail "$label skipped a redeploy"
   grep -qE "Speed is 0(\.0*)?," "$L" && fail "$label had a warm-up with 0 req/s"
   [ -f "$R/STOP_FLAG" ] && fail "$label ran while the watchdog raised a HARD flag"
+  [ "$FIXA" = 1 ] && [ "${scr:-1}" -ne 0 ] && fail "$label: per-step check NOT OK (see $A/stepcheck.txt)"
   [ -n "$hmode" ] && [ "${crc:-1}" -ne 0 ] && fail "$label: point-B check NOT VALID for every pod life (see $A/nodehold_check.txt)"
   if [ "$cap_s" = 1 ] && [ -n "$hmode" ]; then
     [ "$lrc" -eq 0 ] || fail "$label: capture session failed or found no pauses (exit $lrc)"

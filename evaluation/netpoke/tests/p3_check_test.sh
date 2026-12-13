@@ -48,4 +48,42 @@ for c in good:0 extra_hold:1 failed_nopause:1 missing_hold:1 lost_start:1 stray_
   [ $got = $want ] && { r=PASS; pass=$((pass+1)); } || r=FAIL
   echo "$r $n (exit $got, expected $want): $(tail -1 $n/out.txt)"
 done
-echo "$pass/9 passed"; grep -h EXCLUDED */out.txt | sed "s/^/   /"; [ $pass = 9 ]
+echo "$pass/9 passed"; grep -h EXCLUDED */out.txt | sed "s/^/   /"; [ $pass = 9 ] || exit 1
+# --holds-slowdown-only (open item 1, fix A): a delay-0 life pauses WITHOUT the hook (baseline / ground truth), delay>0 lives hold.
+python3 - <<'PY'
+import os
+def hooked(t0, n, c, delay):
+    P=["FIFO created","nodehold: connected to /run/netpoke/noded.sock",f"SLOWPOKE_DELAY_MICROS={delay}"]; H=[f"noded: uptime_s={t0-0.5:.6f} client {c} connected"]
+    for i in range(n):
+        s=t0+i*0.1
+        P+= [f"nodehold: hold n={i+1} took_ns=60000 uptime_s={s+0.00006:.6f}", f"poker: pause_start uptime_s={s:.3f}",
+             f"poker: pause_end uptime_s={s+0.02:.3f}", f"nodehold: release took_ns=50000 uptime_s={s+0.0201:.6f}"]
+        H+= [f"noded: uptime_s={s+0.00003:.6f} hold client={c} n={i+1} holders=1", f"noded: uptime_s={s+0.00004:.6f} B closed client={c} why=hold took_ns=9000",
+             f"noded: uptime_s={s+0.0202:.6f} B open client={c} why=release closed_ms=20.160 took_ns=9000", f"noded: uptime_s={s+0.0203:.6f} release client={c} n={i+1} held_ms=20.17 holders=0"]
+    return P,H
+def nohold(t0, n, delayline=True):
+    return ["FIFO created"] + (["SLOWPOKE_DELAY_MICROS=0"] if delayline else []) + [f"poker: pause_{k} uptime_s={t0+i*0.1+(0.0003 if k=='end' else 0):.4f}" for i in range(n) for k in ("start","end")]
+def case(name, mut=None):
+    d=f"{name}/pods"; os.makedirs(d)
+    p0=nohold(50, 30); p1,h1=hooked(100,5,1,200); p2,h2=hooked(200,7,2,120)
+    H=["noded: uptime_s=40.000000 start dev=x","noded: uptime_s=40.1 ready sock=..."]+h1+h2
+    if mut: p0,p1,p2,H=mut(p0,p1,p2,H)
+    for i,p in enumerate((p0,p1,p2)): open(f"{d}/{i}_pod.log","w").write("\n".join(p)+"\n")
+    open(f"{name}/helper.log","w").write("\n".join(H)+"\n")
+case("so_good")
+case("so_hold_in_nohold", lambda a,b,c,H:(a,b,c,H[:2]+["noded: uptime_s=50.5 hold client=9 n=1 holders=1"]+H[2:]))
+case("so_nodehold_line_in_nohold", lambda a,b,c,H:(a+["nodehold: connected to /run/netpoke/noded.sock"],b,c,H))
+case("so_no_delay_line", lambda a,b,c,H:(nohold(50,30,False),b,c,H))
+case("so_missing_hold_in_slowdown", lambda a,b,c,H:(a,b,c,[l for l in H if "uptime_s=200.10003" not in l]))
+os.makedirs("oldmode_on_fixA_data"); os.symlink(os.path.abspath("so_good/pods"), "oldmode_on_fixA_data/pods"); os.symlink(os.path.abspath("so_good/helper.log"), "oldmode_on_fixA_data/helper.log")
+PY
+p2=0
+for c in so_good:0 so_hold_in_nohold:1 so_nodehold_line_in_nohold:1 so_no_delay_line:1 so_missing_hold_in_slowdown:1; do
+  n=${c%%:*}; want=${c##*:}
+  python3 "$CHK" --holds-slowdown-only $n/helper.log $n/pods > $n/out.txt; got=$?
+  [ $got = $want ] && { r=PASS; p2=$((p2+1)); } || r=FAIL
+  echo "$r $n (exit $got, expected $want): $(tail -1 $n/out.txt)"
+done
+python3 "$CHK" oldmode_on_fixA_data/helper.log oldmode_on_fixA_data/pods > oldmode_on_fixA_data/out.txt; got=$?
+[ $got = 1 ] && { p2=$((p2+1)); r=PASS; } || r=FAIL; echo "$r oldmode_on_fixA_data (exit $got, expected 1: without the flag the no-hold step is not VALID)"
+echo "$p2/6 holds-slowdown-only cases passed"; [ $p2 = 6 ]
